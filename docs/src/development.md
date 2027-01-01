@@ -1,6 +1,6 @@
 # 開発
 
-今は流れの段で、在るのは、絵の画面（WebAssembly（wasm）にして server に埋め込む。見方は星図・地図・流れ）と、それを配る server（アクセス制御・`/healthz`・glossary-server の読みと控え・一覧と用語の頁・絵の画面が読む `/api/catalog` と `/api/flow`）と、glossary-server の定義から作った呼ぶ側の crate と、芯（製品の名と版・用語集と用語の控えの型・用語の結びを拾う計算・`/api/catalog` と `/api/flow` の答えの型）と、画面のブラウザの試験。
+在るのは、絵の画面（WebAssembly（wasm）にして server に埋め込む。見方は星図・地図・流れ）と、それを配る server（アクセス制御・`/healthz`・glossary-server の読みと控え・一覧と用語の頁・絵の画面が読む `/api/catalog` と `/api/flow`）と、glossary-server の定義から作った呼ぶ側の crate と、芯（製品の名と版・用語集と用語の控えの型・用語の結びを拾う計算・`/api/catalog` と `/api/flow` の答えの型）と、画面のブラウザの試験。
 
 ## 道具
 
