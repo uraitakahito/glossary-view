@@ -241,6 +241,7 @@ mod tests {
                 .flat_map(|n| [[n, (n + 1) % terms], [n, (n + 7) % terms]])
                 .collect(),
             stale: None,
+            ..Sheet::default()
         }
     }
 

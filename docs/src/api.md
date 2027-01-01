@@ -1,6 +1,6 @@
 # 画面が読む API
 
-今は地図の段で、在る道は `/healthz`・一覧（`/`）・用語 1 つの頁（`/glossary/<項>`）・絵の画面の入口（`/stars`・`/map`）・絵の画面が読む `/api/catalog`・頁と絵の画面が指す file・絵の画面と一緒に配る物の許しの文（`/licenses/<名>`）。頁は、server が glossary-server を読んで（[開発](development.md) の「呼ぶ先の定義」）、HTML を組んで返す。絵の画面は、ブラウザの中の WebAssembly が `/api/catalog` を読んで描く。
+今は流れの段で、在る道は `/healthz`・一覧（`/`）・用語 1 つの頁（`/glossary/<項>`）・絵の画面の入口（`/stars`・`/map`・`/flow`）・絵の画面が読む `/api/catalog` と `/api/flow`・頁と絵の画面が指す file・絵の画面と一緒に配る物の許しの文（`/licenses/<名>`）。頁は、server が glossary-server を読んで（[開発](development.md) の「呼ぶ先の定義」）、HTML を組んで返す。絵の画面は、ブラウザの中の WebAssembly が `/api/catalog`（流れは `/api/flow`）を読んで描く。
 
 どの道も `GET`（と `HEAD`）だけで、アクセス制御の層（下の節）を通る。
 
@@ -9,16 +9,17 @@
 | `GET /healthz` | glossary-view 自身が生きているか（版・今の時刻・埋め込んだ絵の画面の種類）。glossary-server には聞かない |
 | `GET /` | 一覧の頁（HTML。[画面](screen.md)）。`?q=<字>` が在れば、探した結果 |
 | `GET /glossary/<項>` | 用語 1 つの頁（HTML）。`<項>` は `<用語集の名>.<用語の名>` |
-| `GET /stars`・`GET /map` | 絵の画面の入口（HTML。星図・地図。同じ HTML で、見方は画面が path から決める） |
+| `GET /stars`・`GET /map`・`GET /flow` | 絵の画面の入口（HTML。星図・地図・流れ。同じ HTML で、見方は画面が path から決める） |
 | `GET /api/catalog` | 絵の画面が読む JSON（用語集・用語・結び） |
+| `GET /api/flow` | 流れが読む JSON（上の答えに、版の上がりと承認待ちの提案を足した物） |
 | `GET /app.css` | 頁と絵の画面の style |
 | `GET /favicon.svg` | tab の印 |
 | `GET /boot.js`・`/screen.js`・`/screen_bg.wasm` | 絵の画面を起こす script と、WebAssembly |
 | `GET /licenses/<名>` | 絵の画面と一緒に配る物の許しの文 |
 
-- ここに無い道は 404 の頁（HTML。`/index.html`・`/healthz/`・`/stars/`・`/flow` も）。アクセス制御は、無い道の前でも効く。
+- ここに無い道は 404 の頁（HTML。`/index.html`・`/healthz/`・`/stars/`・`/flow/` も）。アクセス制御は、無い道の前でも効く。
 - `HEAD` は、`GET` と同じ状態と header で、本文だけが無い。
-- `Accept-Encoding: gzip` の付いた問いには、道の答え（`/healthz` と `/api/catalog` の JSON・頁・配る file）を gzip で返す。アクセス制御の層が断る答えは縮めない。
+- `Accept-Encoding: gzip` の付いた問いには、道の答え（`/healthz`・`/api/catalog`・`/api/flow` の JSON・頁・配る file）を gzip で返す。アクセス制御の層が断る答えは縮めない。
 - どの答えにも（断る答えにも）、`X-Content-Type-Options: nosniff` と `Referrer-Policy: no-referrer` を付ける。
 
 ## `GET /healthz`
@@ -81,6 +82,26 @@ server が、控え（glossary-server から読んだ全ての用語集と用語
 - 控えが 1 度も読めていない時は 503 で、本文は上の訳だけ（`{"trouble": …, "status": …}`）。
 - 型は `application/json`。`Cache-Control: no-cache`。
 
+## `GET /api/flow`
+
+流れが読む。`/api/catalog` と同じ答えに、欄を 2 つ足す。
+
+```json
+{
+  "glossaries": [{"name": "example", "displayName": "見本"}],
+  "terms": [{"fqn": "example.sample-term", "glossary": 0, "displayName": "見本の用語", "excerpt": "説明の初めの段落の字。", "length": 120, "updatedAt": 1798243200000}],
+  "links": [[0, 0]],
+  "stale": null,
+  "steps": [{"term": 0, "version": "0.1", "at": 1798243200000, "source": "import", "deleted": false}],
+  "pending": [{"glossary": 0, "term": 0, "kind": "term_update", "at": 1798416000000}]
+}
+```
+
+- `steps` は、版の上がり。用語ごとに古い順で、用語は `terms` の順。`term` は `terms` の中の番号、`version` は版、`at` はその版になった時刻（UNIX のミリ秒）、`source` はでき方（glossary-server の字のまま。`import`・`proposal`）、`deleted` は消した時の版か。どの用語にも、版が 1 つは在る。
+- `pending` は、承認待ちの提案（出した時刻の順）。`glossary` は `glossaries` の中の番号、`term` は `terms` の中の番号（今の用語に無い用語への提案と、用語集への提案では `null`）、`kind` は提案の種類（glossary-server の字のまま。`term_create`・`term_update` など）、`at` は出した時刻。提案した人・訳・中身は出さない。
+- 版の履歴は、用語ごとに glossary-server から読み、用語の版が上がった時だけ読み直す。承認待ちの提案は 10 秒だけ控える。1 度の答えで読むのは、合わせて 4 秒まで。読み切れない・読めない時は、読めた所までを返し、`stale` に訳を入れる（続きは、次の答えで読む）。履歴をまだ読めていない用語は、今の版 1 つだけ（`source` は空の字）。
+- 用語集と用語の控えが 1 度も読めていない時の 503・型・`Cache-Control` は、`/api/catalog` と同じ。
+
 ## 配る file
 
 server の binary に埋め込んだ file を返す。`/screen.js` と `/screen_bg.wasm` は、画面の crate を build した物（[開発](development.md) の「絵の画面を作る」）。
@@ -89,7 +110,7 @@ server の binary に埋め込んだ file を返す。`/screen.js` と `/screen_
 |---|---|
 | `/app.css` | `text/css; charset=utf-8` |
 | `/favicon.svg` | `image/svg+xml` |
-| `/stars`・`/map` | `text/html; charset=utf-8` |
+| `/stars`・`/map`・`/flow` | `text/html; charset=utf-8` |
 | `/boot.js`・`/screen.js` | `text/javascript; charset=utf-8` |
 | `/screen_bg.wasm` | `application/wasm` |
 

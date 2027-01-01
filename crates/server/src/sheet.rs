@@ -68,6 +68,7 @@ pub fn build(catalog: &Catalog, stale: Option<Refusal>) -> Sheet {
         terms,
         links,
         stale,
+        ..Sheet::default()
     }
 }
 
@@ -76,7 +77,7 @@ fn index(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-fn refusal(trouble: Trouble) -> Refusal {
+pub(crate) fn refusal(trouble: Trouble) -> Refusal {
     let (trouble, status) = match trouble {
         Trouble::Unreachable => ("unreachable", None),
         Trouble::Slow => ("slow", None),
@@ -90,7 +91,7 @@ fn refusal(trouble: Trouble) -> Refusal {
 }
 
 /// JSON の答え。JSON にできなければ（型の作りの誤り）、500。
-fn json(status: StatusCode, body: serde_json::Result<String>) -> Response {
+pub(crate) fn json(status: StatusCode, body: serde_json::Result<String>) -> Response {
     let Ok(body) = body else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };

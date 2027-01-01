@@ -342,6 +342,14 @@ body[data-canvas="lost"] #labels {
   background: rgb(13 16 22 / 70%);
 }
 
+/* 流れの時刻の目盛りは、下の端に、真ん中をそろえて置く。 */
+.label.tick {
+  background: none;
+  color: var(--mute);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* 島の名（用語集の名）は、島の頭の帯に、左をそろえて置く。 */
 .label.isle {
   transform: none;
@@ -350,7 +358,8 @@ body[data-canvas="lost"] #labels {
 }
 
 .on-stars,
-.on-map {
+.on-map,
+.on-flow {
   margin-left: 12px;
   font-size: 13px;
 }
@@ -553,4 +562,66 @@ body[data-canvas="lost"] #labels {
     border-left: 0;
     border-top: 1px solid var(--line);
   }
+}
+
+/* 流れの点の見方（小さい光は版、大きい光は承認待ちの提案。色は crates/screen/src/paint.rs の WAITING と同じ）。 */
+#list .legend .step,
+#list .legend .wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#list .legend .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+
+#list .legend .wait .dot {
+  width: 12px;
+  height: 12px;
+  background: #ffdb6b;
+  box-shadow: 0 0 6px #ffdb6b;
+}
+
+/* 流れの一覧の頭: 承認待ちの提案。 */
+#list .waits {
+  margin: 12px 0 4px;
+}
+
+#list .waits h2 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+#list .waits ul,
+#list .detail .versions,
+#list .detail .waiting {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#list .waits li {
+  padding: 4px 0;
+}
+
+#list .waits .sub {
+  display: block;
+  color: var(--mute);
+  font-size: 12px;
+}
+
+#list .detail .versions li,
+#list .detail .waiting li {
+  padding: 2px 0;
+  font-size: 12px;
+}
+
+#list .detail .versions code {
+  display: inline-block;
+  min-width: 3em;
+  margin-right: 8px;
 }
