@@ -155,7 +155,7 @@ pub fn map(
 /// 承認待ちの提案の光の色。style の file の凡例（`.legend .wait`）と同じ色。
 pub const WAITING: [f32; 3] = [1.0, 0.86, 0.42];
 
-/// 流れの「ここは同じ時刻」の印の色。
+/// 流れの「この幅は同じ時刻」の線の色。
 const SAME: Color = [0.78, 0.82, 0.9, 0.9];
 
 /// 流れの点の光の大きさ（四角の半分の幅。px）: 版と、承認待ちの提案。
@@ -177,7 +177,7 @@ fn orb(x: f32, y: f32, half: f32, color: Color) -> Quad {
 }
 
 /// 流れ。`picked` は選んだ用語、`hover` は pointer の下の用語。`deleted(n)` は、版 `n`（答えの `steps` の中の番号）が消した版か。
-/// 帯・用語の行の線・版・承認待ちの提案・同じ時刻の印の順に並べる。
+/// 帯・用語の行の線・版・承認待ちの提案・同じ時刻の線の順に並べる。
 pub fn flow(
     plan: &Plan,
     picked: Option<usize>,
@@ -237,7 +237,7 @@ pub fn flow(
             }
         }
     }
-    // 同じ時刻の点が並ぶ所の印（帯の下の細い線）。
+    // 同じ時刻の点が並ぶ所の線（帯の下の細い線）。
     quads.extend(plan.spans.iter().map(|span| Quad {
         x: (span.from + span.to) / 2.0,
         y: span.y,
@@ -343,7 +343,7 @@ mod tests {
         let plan = Plan::of(&sheet, 800.0, 600.0);
         let deleted = |n: usize| sheet.steps[n].deleted;
         let quads = flow(&plan, None, None, deleted);
-        // 帯 1・線 2（点が 2 つ在る用語 0 と、提案の在る用語 2）・版 4・提案 2（光を 2 つずつ）・同じ時刻の印 1。
+        // 帯 1・線 2（点が 2 つ在る用語 0 と、提案の在る用語 2）・版 4・提案 2（光を 2 つずつ）・同じ時刻の線 1。
         assert_eq!(quads.len(), 1 + 2 + 4 + 2 * 2 + 1);
         assert_eq!(quads[0].shape, Shape::Tile);
         assert!(quads[1..3].iter().all(|q| q.shape == Shape::Bar));

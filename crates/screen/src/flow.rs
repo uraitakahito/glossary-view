@@ -6,7 +6,7 @@
 //!   （全てが同じ時刻なら、真ん中に寄せる）。今の時刻は使わない（同じ答えと同じ大きさなら、同じ形）。
 //! - 点どうしの横の間は、時刻の差に合わせる。ただし、点が重ならないように、隣の点との間を [`MIN_GAP`] より狭くしない
 //!   （その分、空いた時間を詰める。[`spread`]）。同じ時刻（秒まで同じ）の点は、行の順（上から）に右へずらして並べ、
-//!   その下に「ここは同じ時刻」の印（[`Span`]）を引く。目盛りは、時刻ごとに 1 つ（字が重なる所と、字が前と同じ所は間引く）。
+//!   その下に「この幅は同じ時刻」の線（[`Span`]）を引く。目盛りは、時刻ごとに 1 つ（字が重なる所と、字が前と同じ所は間引く）。
 //! - 点は、版 1 つ（[`Mark::Step`]）か、承認待ちの提案 1 つ（[`Mark::Pending`]）。
 use glossary_view_core::sheet::Sheet;
 
@@ -36,10 +36,10 @@ const TICK_GAP: f32 = 110.0;
 /// 目盛りの字の細かさ（答えの中の時刻の幅で決める）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Grain {
-    /// 2 日から: `2026-12-26`。
+    /// 2 日以上: `2026-12-26`。
     #[default]
     Day,
-    /// 1 時間から: `12-26 09:30`。
+    /// 1 時間以上: `12-26 09:30`。
     Minute,
     /// 1 時間より短い: `09:30:05`（日付は書かない。字が長いと、端の目盛りが枠からはみ出す）。
     Second,
@@ -111,7 +111,7 @@ pub struct Plan {
     pub grain: Grain,
 }
 
-/// 同じ時刻の点が並ぶ所（点は、行の順に右へずらしてある）。帯の下に、この幅の印を引く。
+/// 同じ時刻の点が並ぶ所（点は、行の順に右へずらしてある）。帯の下に、この幅の線を引く。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Span {
     pub from: f32,
@@ -317,7 +317,7 @@ impl Plan {
         for (n, x) in order.iter().zip(&xs) {
             plan.dots[*n].x = left + x;
         }
-        // 目盛りと、同じ時刻の点が並ぶ所の印。時刻ごとに、その時刻の点の真ん中に置く。
+        // 目盛りと、同じ時刻の点が並ぶ所の線。時刻ごとに、その時刻の点の真ん中に置く。
         plan.grain = match times.first().zip(times.last()) {
             Some((first, last)) if last - first >= 2 * 86_400_000 => Grain::Day,
             Some((first, last)) if last - first >= 3_600_000 => Grain::Minute,
@@ -393,7 +393,7 @@ fn civil(days: i64) -> (i64, i64, i64) {
     (yoe + era * 400 + i64::from(month <= 2), month, day)
 }
 
-/// 時刻（UNIX のミリ秒）の秒。
+/// 時刻（UNIX のミリ秒）を、秒の単位にした値。
 fn second(at: i64) -> i64 {
     at.div_euclid(1000)
 }
@@ -525,7 +525,7 @@ pub(crate) mod tests {
         // 同じ時刻の版 3 つは、重ねずに、行の順（上から）に右へずらす。
         assert!(near(x(Mark::Step(2)) - x(Mark::Step(1)), MIN_GAP));
         assert!(near(x(Mark::Step(3)) - x(Mark::Step(2)), MIN_GAP));
-        // その下に「ここは同じ時刻」の印が 1 つ（初めの点から終わりの点まで）。
+        // その下に「この幅は同じ時刻」の線が 1 本（初めの点から終わりの点まで）。
         assert_eq!(plan.spans.len(), 1);
         assert!(near(plan.spans[0].from, x(Mark::Step(1))));
         assert!(near(plan.spans[0].to, x(Mark::Step(3))));

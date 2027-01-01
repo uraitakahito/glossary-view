@@ -228,7 +228,7 @@ test('流れは /api/flow を読み、版の上がりを点、承認待ちの提
   await expect(body(page)).toHaveAttribute('data-canvas', 'on');
   await expect(body(page)).toHaveAttribute('data-sheet', 'ready');
   // 絵: 用語の在る用語集 1 つが帯 1 本、版 1 つが点 1 つ、承認待ちの提案 1 つが光 1 つ（四角は 2 つずつ）。
-  // 四角: 帯 2・用語の行の線 2（点が 2 つ在る「垣根」と「やかん」）・版 9・提案 2 × 2・同じ時刻の印 1（同じ時刻の版が 7 つ）。
+  // 四角: 帯 2・用語の行の線 2（点が 2 つ在る「垣根」と「やかん」）・版 9・提案 2 × 2・同じ時刻の線 1（同じ時刻の版が 7 つ）。
   await expect(body(page)).toHaveAttribute('data-lanes', '2');
   await expect(body(page)).toHaveAttribute('data-steps', '9');
   await expect(body(page)).toHaveAttribute('data-pending', '2');
