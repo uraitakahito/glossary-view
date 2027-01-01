@@ -25,7 +25,7 @@ Apple Container（`container` CLI）で、release の image を動かします�
 | `GLOSSARY_VIEW_UPSTREAM_URL` | glossary-server の API の聞く先。`http://<host>:<port>` の形（host は英数字と `.`・`-`、port は 1〜65535。後ろの `/` 1 つは受ける。パス・`https://`・利用者の名は受けない）。形が違えば、名と字を添えた訳を出して起きない。server だけが読む先で、読むだけ（`Host: 127.0.0.1` で送る。token は送らない） | `http://127.0.0.1:8815`（container の外で動かす時だけ届く） |
 
 - container の中の `127.0.0.1` は container 自身で、host の port には届きません。container で動かす時は、呼ぶ先の container の名で `GLOSSARY_VIEW_UPSTREAM_URL=http://glossary-server.box:8080` と書きます（名で届く時。既定の network では、Apple Container の DNS が domain `box` の名を答えます。domain の付かない名では届きません）。
-- glossary-server が止まっていても、glossary-view は起きます（起きる時には聞きません）。今の代わりの画面は、glossary-server を読みません（読むのは、これから足す一覧と用語の頁）。
+- glossary-server が止まっていても、glossary-view は起きます（起きる時には聞きません）。頁を開いた時に読めなければ、頁に読めない訳が出ます（前に読んだ控えが在る間は、その中身と訳。[画面](screen.md) の「読めない時」）。
 
 ## 起こす
 
@@ -86,12 +86,12 @@ container start glossary-view
 1. `container list` で `glossary-view` が `running`。
 2. `curl -fsS http://127.0.0.1:8826/healthz` が `{"now":"…","status":"ok","version":"<version>"}` の中身を返す（`version` が起こした版）。これは glossary-view 自身が生きているかで、glossary-server には聞きません。
 3. `lsof -nP -iTCP:8826 -sTCP:LISTEN` が `127.0.0.1:8826` だけを出す（`*:` で始まる行があれば LAN に開いている）。
-4. ブラウザで `http://127.0.0.1:8826/` を開き、題「glossary-view」と、「作っている途中」の段落が出る（今は代わりの画面。[画面](screen.md)）。出ない時は、`container logs glossary-view` を読みます。起きた時の行は `glossary-view <version> listen=0.0.0.0:8826 upstream=http://glossary-server.box:8080` です。画面が 403 になる時は、断った要求の行（`refused`）に訳が出ます。
+4. ブラウザで `http://127.0.0.1:8826/` を開き、用語集の一覧が出る（[画面](screen.md)）。「用語集を読めません」と出る時は、聞く先（`GLOSSARY_VIEW_UPSTREAM_URL`）と、glossary-server が起きているかを見ます。何も出ない時は、`container logs glossary-view` を読みます。起きた時の行は `glossary-view <version> listen=0.0.0.0:8826 upstream=http://glossary-server.box:8080` です。画面が 403 になる時は、断った要求の行（`refused`）に訳が出ます。
 
 ## 決まり
 
 - **出すのは host の `127.0.0.1` だけ**: `-p` には必ず `127.0.0.1:` を書きます（上の「起こす」の注意）。container の中では `0.0.0.0:8826` で待ち受けますが、外へ出すのは host の `127.0.0.1:8826` だけです。
-- **公開する写しは、作り物のデータから**: 今の代わりの画面は、データを何も出しません。glossary-server を読む段からは、本・README・PR に載せる画面の写しを、作り物の用語に向けた画面から撮ります。動かしている glossary-server に向けた画面は、本物の用語（公開しない用語集を含む）が出るので、公開する所に載せません。
+- **公開する写しは、作り物のデータから**: 本・README・PR に載せる画面の写しは、作り物の用語に向けた画面から撮ります。動かしている glossary-server に向けた画面は、本物の用語（公開しない用語集を含む）が出るので、公開する所に載せません。
 
 ## 手元で試す
 
@@ -101,7 +101,7 @@ container start glossary-view
 GLOSSARY_VIEW_LISTEN=127.0.0.1:33826 cargo run --bin glossary-view-server
 ```
 
-ブラウザで `http://127.0.0.1:33826/` を開くと、代わりの画面が出ます。止めるのは Ctrl-C です。
+ブラウザで `http://127.0.0.1:33826/` を開くと、聞く先（既定は `http://127.0.0.1:8815`）の用語集の一覧が出ます。止めるのは Ctrl-C です。
 
 ```sh
 curl -s http://127.0.0.1:33826/healthz

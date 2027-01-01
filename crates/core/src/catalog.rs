@@ -118,6 +118,27 @@ impl Catalog {
         self.terms.iter().filter(move |t| t.glossary == glossary)
     }
 
+    /// 用語を探す。`query` を空白で分けた語の全てを、名（`fqn`）・表示名・同義語・説明のどれかに含む用語（`fqn` の順。
+    /// 英字は大文字・小文字を問わない）。語が 1 つも無ければ、何も返さない。
+    pub fn search(&self, query: &str) -> Vec<&Term> {
+        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        if words.is_empty() {
+            return Vec::new();
+        }
+        self.terms
+            .iter()
+            .filter(|term| {
+                let mut text = format!("{}\n{}\n{}", term.fqn, term.display_name, term.description);
+                for synonym in &term.synonyms {
+                    text.push('\n');
+                    text.push_str(synonym);
+                }
+                let text = text.to_lowercase();
+                words.iter().all(|word| text.contains(word.as_str()))
+            })
+            .collect()
+    }
+
     /// この用語の説明が指す用語（`fqn` の順）。
     pub fn linked_from(&self, fqn: &str) -> Vec<&Term> {
         let Some(from) = self.position(fqn) else {
@@ -223,6 +244,24 @@ mod tests {
         assert!(catalog.linked_from("first.gamma").is_empty());
         assert!(catalog.linking_to("first.gamma").is_empty());
         assert!(catalog.linking_to("first.missing").is_empty());
+    }
+
+    #[test]
+    fn 探すのは_全ての語を含む用語で_大文字と小文字を問わない() {
+        let mut catalog = sample();
+        catalog.terms[1].synonyms = vec!["Third Letter".to_owned()];
+        assert_eq!(
+            names(&catalog.search("ALPHA")),
+            ["first.alpha", "second.beta"]
+        );
+        assert_eq!(
+            names(&catalog.search("first alpha")),
+            ["first.alpha", "second.beta"]
+        );
+        assert_eq!(names(&catalog.search("  third   letter ")), ["first.gamma"]);
+        assert_eq!(names(&catalog.search("結びの無い")), ["first.gamma"]);
+        assert!(catalog.search("alpha missing-word").is_empty());
+        assert!(catalog.search("   ").is_empty());
     }
 
     #[test]

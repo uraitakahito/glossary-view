@@ -1,4 +1,4 @@
-//! 代わりの画面を配るパス: `/`（HTML）・`/app.css`・`/favicon.svg`。
+//! 頁が指す file を配るパス: `/app.css`・`/favicon.svg`。
 //! - どれも、決まった Content-Type・`Cache-Control: no-cache`・中身の写しの `ETag`（`If-None-Match` が合えば 304）。
 //! - `Accept-Encoding: gzip` の問いには gzip で返す。アクセス制御の層が断る答えは、そのまま。
 //! - `HEAD` の答えの header は、`GET` と同じ。
@@ -10,21 +10,20 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, Request, StatusCode, header};
-use common::{Stalled, app, app_with, refused, with_host};
+use common::{Stalled, app, app_timing, refused, with_host};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 /// 配るパスと、その Content-Type。
-const ASSETS: [(&str, &str); 3] = [
-    ("/", "text/html; charset=utf-8"),
+const ASSETS: [(&str, &str); 2] = [
     ("/app.css", "text/css; charset=utf-8"),
     // tab の印。無いと、ブラウザが /favicon.ico を取りに来て、console に 404 の誤りが出る。
     ("/favicon.svg", "image/svg+xml"),
 ];
 
-/// 入口の HTML に付く CSP（HTML でない物には付かない）。
-fn csp_of(path: &str) -> Option<&'static str> {
-    (path == "/").then_some(glossary_view::CSP)
+/// 配る file に CSP は付かない（付くのは、頁の HTML だけ）。
+fn csp_of(_path: &str) -> Option<&'static str> {
+    None
 }
 
 /// 問いを送り、本文を byte のまま返す。
@@ -160,25 +159,7 @@ async fn if_none_match_が合えば_304_で本文を返さず_合わなければ
 }
 
 #[tokio::test]
-async fn 入口の_html_は_script_と_inline_の_style_を持たず_配る_file_だけを指す() {
-    let (_, _, body) = get(&app(), "/").await;
-    let html = String::from_utf8(body.to_vec()).unwrap();
-    assert!(html.starts_with("<!doctype html>"), "{html}");
-    assert!(html.contains("<title>glossary-view</title>"), "{html}");
-    assert!(
-        html.contains("<link rel=\"stylesheet\" href=\"app.css\">"),
-        "{html}"
-    );
-    // tab の印も、配る file を指す（ブラウザに /favicon.ico を探させない）。
-    assert!(
-        html.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"favicon.svg\">"),
-        "{html}"
-    );
-    // 今の代わりの画面は script を持たない（CSP も許さない）。inline の style（要素も属性も）と、出来事の属性（onload など）も無い。
-    assert!(!html.contains("<script"), "{html}");
-    assert!(!html.contains("<style"), "{html}");
-    assert!(!html.contains("style="), "{html}");
-    assert!(!html.contains(" on"), "{html}");
+async fn tab_の印は_svg() {
     let (_, _, icon) = get(&app(), "/favicon.svg").await;
     assert!(icon.starts_with(b"<svg "), "{icon:?}");
 }
@@ -313,9 +294,7 @@ async fn gzip_の問いでも_守りの層が断る答えは_そのままの形(
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     plain(&headers, &body, "PayloadTooLarge");
     // 時間切れ（503）。
-    let slow = app_with(glossary_view::Config {
-        timeout: Duration::from_millis(200),
-    });
+    let slow = app_timing(Duration::from_millis(200));
     let mut request = ask("GET", "/app.css", &gzip);
     *request.body_mut() = Stalled::body(Duration::from_secs(3));
     let (status, headers, body) = send(&slow, request).await;

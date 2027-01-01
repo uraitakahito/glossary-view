@@ -140,7 +140,7 @@ jobs:
           sudo tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C /usr/local/bin gitleaks
       - name: image に、入ってよい物だけが入っているか（中身の一覧・設定・秘密の走査）
         run: ci/check-image.sh glossary-view:ci
-      - name: 空の image の中で起き、代わりの画面を配り、断るべき物を断り、止めて起こし直せるか
+      - name: 空の image の中で起き、頁と頁が指す file を配り、断るべき物を断り、止めて起こし直せるか
         run: ci/smoke-image.sh glossary-view:ci
   advisories:
     needs: changes

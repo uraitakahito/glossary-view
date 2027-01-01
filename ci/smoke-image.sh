@@ -52,9 +52,11 @@ for header in 'Host: evil.example' 'Origin: https://evil.example'; do
   jq -e '.message | length > 0' "$tmp/forbidden.json" >/dev/null
 done
 
-# 入口: HTML で、CSP が付き（crates/server/src/lib.rs の CSP と同じ字）、script と inline の style が無い。
-csp="default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-curl -fsS -D "$tmp/head.txt" -o "$tmp/index.html" "$url/"
+# 入口: 聞く先（既定の 127.0.0.1:8815）は image の中に無いので、読めない時の頁（503）が出る。HTML で、CSP が付き
+# （crates/server/src/lib.rs の CSP と同じ字）、script と inline の style が無い。
+csp="default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+status=$(curl -sS -D "$tmp/head.txt" -o "$tmp/index.html" -w '%{http_code}' "$url/")
+[ "$status" = 503 ] || ng "入口が、読めない時の頁（503）でない: $status"
 grep -qi '^content-type: text/html' < <(tr -d '\r' <"$tmp/head.txt")
 grep -qixF "content-security-policy: $csp" < <(tr -d '\r' <"$tmp/head.txt") || ng "入口の CSP が決まりと違う"
 grep -qix 'x-content-type-options: nosniff' < <(tr -d '\r' <"$tmp/head.txt")
@@ -62,7 +64,7 @@ grep -qi '<!doctype html>' "$tmp/index.html"
 if grep -qiE '<script|<style|style=' "$tmp/index.html"; then
   ng "入口に script か inline の style がある"
 fi
-grep -qF '<link rel="stylesheet" href="app.css">' "$tmp/index.html" || ng "入口が style の file を指していない"
+grep -qF '<link rel="stylesheet" href="/app.css">' "$tmp/index.html" || ng "入口が style の file を指していない"
 # 入口が指す file: style と tab の印。
 curl -fsS -D "$tmp/css-head.txt" -o /dev/null "$url/app.css"
 grep -qi '^content-type: text/css' < <(tr -d '\r' <"$tmp/css-head.txt") || ng "/app.css の型が text/css でない"

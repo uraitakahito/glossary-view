@@ -1,33 +1,210 @@
-/* 代わりの画面（作っている途中と書いた 1 枚）。暗い地だけ（OS の明暗の設定には合わせない）。 */
+/* 頁（一覧・用語 1 つ・頁が無い時・読めない時）の style。暗い地だけ（OS の明暗の設定には合わせない）。 */
 :root {
   --bg: #0d1016;
+  --panel: #151a23;
+  --line: #262d3a;
   --fg: #e2e8f2;
   --mute: #8a94a6;
+  --link: #8ab4ff;
+  --warn: #f0c674;
 }
 
-html,
+html {
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.7 system-ui, sans-serif;
+}
+
 body {
   margin: 0;
-  height: 100%;
-  background: var(--bg);
+}
+
+a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+a:hover,
+a:focus-visible {
+  text-decoration: underline;
+}
+
+code {
+  font: 13px/1.4 ui-monospace, monospace;
+  color: var(--mute);
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+form {
+  display: flex;
+  gap: 6px;
+}
+
+input,
+button {
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+}
+
+input {
+  width: 16rem;
+  max-width: 50vw;
+}
+
+button {
+  cursor: pointer;
 }
 
 main {
   box-sizing: border-box;
-  max-width: 40rem;
+  max-width: 48rem;
   margin: 0 auto;
-  padding: 20vh 24px 0;
-  color: var(--fg);
-  font: 15px/1.6 system-ui, sans-serif;
+  padding: 24px 24px 64px;
 }
 
 h1 {
-  margin: 0 0 12px;
-  font-size: 20px;
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
   font-weight: 600;
 }
 
-p {
-  margin: 0 0 8px;
+section {
+  margin-top: 32px;
+}
+
+.count {
   color: var(--mute);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.mute,
+.crumb,
+.name {
+  color: var(--mute);
+}
+
+.crumb,
+.name {
+  margin: 0 0 4px;
+}
+
+.notice {
+  margin: 0 0 20px;
+  padding: 8px 12px;
+  border: 1px solid var(--warn);
+  border-radius: 4px;
+  color: var(--warn);
+}
+
+.jump ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.terms {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.terms li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.terms p {
+  margin: 2px 0 0;
+  color: var(--mute);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 16px;
+  margin: 16px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.facts dt {
+  color: var(--mute);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.prose {
+  overflow-wrap: anywhere;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose pre,
+.prose table,
+.prose blockquote {
+  margin: 0 0 12px;
+}
+
+.prose pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.prose blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--line);
+  color: var(--mute);
+}
+
+.prose table {
+  border-collapse: collapse;
+}
+
+.prose th,
+.prose td {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+}
+
+.related ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
 }
