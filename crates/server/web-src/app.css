@@ -585,7 +585,7 @@ body[data-canvas="lost"] #labels {
   }
 }
 
-/* 流れの点の見方（小さい光は版、大きい光は承認待ちの提案。色は crates/screen/src/paint.rs の WAITING と同じ）。 */
+/* 流れの点の見方（小さい光はバージョン、大きい光は承認待ちの提案。色は crates/screen/src/paint.rs の WAITING と同じ）。 */
 #list .legend .step,
 #list .legend .wait {
   display: inline-flex;

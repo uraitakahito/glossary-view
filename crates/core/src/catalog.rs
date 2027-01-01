@@ -13,13 +13,13 @@ pub struct Glossary {
     pub display_name: String,
     /// 説明（Markdown）。
     pub description: String,
-    /// 今の版の番号。
+    /// 今のバージョンの番号。
     pub revision: u32,
-    /// 今の版になった時刻（UNIX のミリ秒）。
+    /// 今のバージョンになった時刻（UNIX のミリ秒）。
     pub updated_at: i64,
 }
 
-/// 用語（今の承認された版）。
+/// 用語（今の承認されたバージョン）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Term {
     /// `<用語集の名>.<用語の名>`。
@@ -31,9 +31,9 @@ pub struct Term {
     pub description: String,
     pub synonyms: Vec<String>,
     pub status: String,
-    /// 版の字（`0.3` など）。
+    /// バージョンの字（`0.3` など）。
     pub version: String,
-    /// 今の版になった時刻（UNIX のミリ秒）。
+    /// 今のバージョンになった時刻（UNIX のミリ秒）。
     pub updated_at: i64,
 }
 

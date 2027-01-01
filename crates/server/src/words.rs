@@ -110,7 +110,7 @@ const JA: Words = Words {
     no_glossaries: "用語集は、まだありません。",
     no_terms: "この用語集に、用語はまだありません。",
     status: "状態",
-    version: "版",
+    version: "バージョン",
     updated: "更新",
     synonyms: "同義語",
     glossary: "用語集",

@@ -1,13 +1,13 @@
 //! 絵の画面が読む答え（`GET /api/catalog` と `GET /api/flow`）の型。server が作り、画面（wasm）が読む。
 //!
 //! 用語集・用語・結びを、絵に要る欄だけにした物（説明は、初めの段落の字だけ。全文は用語の頁で読む）。
-//! `/api/flow` は、同じ形に、版の上がり（[`Step`]）と承認待ちの提案（[`Pending`]）を足して返す（流れの見方が読む）。
+//! `/api/flow` は、同じ形に、バージョンの上がり（[`Step`]）と承認待ちの提案（[`Pending`]）を足して返す（流れの見方が読む）。
 use serde::{Deserialize, Serialize};
 
 /// 答えを返す道。
 pub const API: &str = "/api/catalog";
 
-/// 版の上がりと承認待ちの提案を足した答えを返す道。
+/// バージョンの上がりと承認待ちの提案を足した答えを返す道。
 pub const FLOW_API: &str = "/api/flow";
 
 /// 読んだ控えの写し。
@@ -22,7 +22,7 @@ pub struct Sheet {
     pub links: Vec<[u32; 2]>,
     /// 今は読み直せず、前の控えを返した時の、読めなかった訳（[`Refusal`] と同じ形）。
     pub stale: Option<Refusal>,
-    /// 版の上がり（用語ごとに、古い順。`/api/flow` だけが書く）。
+    /// バージョンの上がり（用語ごとに、古い順。`/api/flow` だけが書く）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<Step>,
     /// 承認待ちの提案（出した時刻の順。`/api/flow` だけが書く）。
@@ -30,19 +30,19 @@ pub struct Sheet {
     pub pending: Vec<Pending>,
 }
 
-/// 版の上がり 1 つ（用語の版 1 つ）。
+/// バージョンの上がり 1 つ（用語のバージョン 1 つ）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Step {
     /// 用語の、`terms` の中の番号。
     pub term: u32,
-    /// 版（`1.2`）。
+    /// バージョン（`1.2`）。
     pub version: String,
-    /// その版ができた時刻（UNIX のミリ秒）。
+    /// そのバージョンができた時刻（UNIX のミリ秒）。
     pub at: i64,
-    /// 版のでき方（`import`・`proposal` など、読む先の字のまま。履歴を読めていない用語は空）。
+    /// バージョンのでき方（`import`・`proposal` など、読む先の字のまま。履歴を読めていない用語は空）。
     pub source: String,
-    /// 消した版か。
+    /// 消したバージョンか。
     pub deleted: bool,
 }
 
@@ -82,7 +82,7 @@ pub struct SheetTerm {
     /// 説明の長さ（説明の全文の字の数。地図の区画の広さ）。
     #[serde(default)]
     pub length: u32,
-    /// 今の版になった時刻（UNIX のミリ秒。地図の区画の色）。
+    /// 今のバージョンになった時刻（UNIX のミリ秒。地図の区画の色）。
     #[serde(default)]
     pub updated_at: i64,
 }
@@ -134,7 +134,7 @@ mod tests {
             })
         );
         assert_eq!(serde_json::from_value::<Sheet>(json).unwrap(), sheet);
-        // 長さと時刻の無い答え（前の版の server）も読める。
+        // 長さと時刻の無い答え（前のバージョンの server）も読める。
         let old = serde_json::json!({
             "glossaries": [], "links": [], "stale": null,
             "terms": [{"fqn": "example.sample-term", "glossary": 0, "displayName": "見本の用語", "excerpt": ""}],
@@ -145,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn 版の上がりと承認待ちの提案は_在る時だけ書く() {
+    fn バージョンの上がりと承認待ちの提案は_在る時だけ書く() {
         let sheet = Sheet {
             steps: vec![Step {
                 term: 0,

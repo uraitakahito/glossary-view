@@ -1,5 +1,5 @@
 //! 試験の道具: 偽の呼ぶ先（glossary-server の読む口 4 つを、作り物の用語で答える）。
-//! 版の履歴は、持たせた版（[`Fake::set_revisions`]）。持たせていない用語は、今の版 1 つを答える。
+//! バージョンの履歴は、持たせたバージョン（[`Fake::set_revisions`]）。持たせていない用語は、今のバージョン 1 つを答える。
 //!
 //! 本物と同じく、`Host` が 127.0.0.1 の要求だけを受ける（ほかは 403）。空いた port で待ち受け、受けた要求を数える。
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -71,9 +71,9 @@ pub fn term(fqn: &str, description: &str) -> Value {
     })
 }
 
-/// 作り物の用語の版（`version` の版が `at` にできた）。
+/// 作り物の用語のバージョン（`version` のバージョンが `at` にできた）。
 pub fn revision(fqn: &str, version: &str, at: &str, source: &str) -> Value {
-    let mut revision = term(fqn, "作り物の版。");
+    let mut revision = term(fqn, "作り物のバージョン。");
     revision.as_object_mut().unwrap().remove("updatedAt");
     revision["version"] = json!(version);
     revision["deleted"] = json!(false);
@@ -136,7 +136,7 @@ impl Fake {
         *self.inner.terms.lock().unwrap() = terms;
     }
 
-    /// 持たせる版を替える（持たせた用語は、この版だけを答える。新しい順に並べる）。
+    /// 持たせるバージョンを替える（持たせた用語は、このバージョンだけを答える。新しい順に並べる）。
     pub fn set_revisions(&self, revisions: Vec<Value>) {
         *self.inner.revisions.lock().unwrap() = revisions;
     }
@@ -210,7 +210,7 @@ async fn list_terms(
     page(&inner, "terms", of, request.uri().query())
 }
 
-/// 用語の版の履歴（新しい順）。無い用語は 404。
+/// 用語のバージョンの履歴（新しい順）。無い用語は 404。
 async fn list_revisions(
     State(inner): State<Arc<Inner>>,
     Path((glossary, name)): Path<(String, String)>,

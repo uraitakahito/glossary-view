@@ -1,12 +1,12 @@
-//! 版の履歴と承認待ちの提案の控え、と、それを足した答え（`GET /api/flow`）。流れの見方が読む。disk には書かない。
+//! バージョンの履歴と承認待ちの提案の控え、と、それを足した答え（`GET /api/flow`）。流れの見方が読む。disk には書かない。
 //!
-//! - 用語の版の履歴は、用語ごとに読む（`ListTermRevisions`）。用語の版が、前に履歴を読んだ時の版と同じなら、読み直さない
-//!   （履歴は、版が上がった時だけ変わる）。だから、呼ぶ先を用語の数だけ読むのは、初めの 1 度と、版が上がった用語だけ。
+//! - 用語のバージョンの履歴は、用語ごとに読む（`ListTermRevisions`）。用語のバージョンが、前に履歴を読んだ時のバージョンと同じなら、読み直さない
+//!   （履歴は、バージョンが上がった時だけ変わる）。だから、呼ぶ先を用語の数だけ読むのは、初めの 1 度と、バージョンが上がった用語だけ。
 //! - 承認待ちの提案（`ListProposals` の `status=pending`）は、読んでから `keep` の間は読み直さない。
 //! - 1 度の答えで呼ぶ先を読むのは、問い合わせが来た時から数えて [`TIMEOUT`] まで（用語集と用語の控えの読み直しと、鍵を待つ間も
 //!   入れる。守りの層の時間切れより先に、読めた所までを返すため）。読み切れなかった・読めなかった時は、読めた所までを控えに残し、
-//!   答えに訳（`stale`）を添える（続きは、次の答えで読む）。履歴をまだ読めていない用語は、今の版 1 つだけを出す
-//!   （版と、その版になった時刻は、用語の控えが持っている）。
+//!   答えに訳（`stale`）を添える（続きは、次の答えで読む）。履歴をまだ読めていない用語は、今のバージョン 1 つだけを出す
+//!   （バージョンと、そのバージョンになった時刻は、用語の控えが持っている）。
 //! - 消した用語（今の用語の一覧に無い用語）の履歴は出さない。
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -34,7 +34,7 @@ pub struct History {
 
 #[derive(Debug, Default)]
 struct State {
-    /// 用語の名（`<用語集の名>.<用語の名>`）ごとの、履歴を読んだ時の版と、履歴（古い順）。
+    /// 用語の名（`<用語集の名>.<用語の名>`）ごとの、履歴を読んだ時のバージョンと、履歴（古い順）。
     terms: HashMap<String, (String, Vec<Revision>)>,
     /// 承認待ちの提案（出した時刻の順）と、読み直さずに使える終わり。
     waiting: Vec<Waiting>,
@@ -44,7 +44,7 @@ struct State {
 /// 読んだ履歴と提案。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Told {
-    /// 用語ごとの版（控えの用語の並びと同じ順。どの用語にも、版が 1 つは在る）。
+    /// 用語ごとのバージョン（控えの用語の並びと同じ順。どの用語にも、バージョンが 1 つは在る）。
     pub revisions: Vec<Vec<Revision>>,
     pub waiting: Vec<Waiting>,
     /// 読み切れなかった・読めなかった訳。
@@ -111,7 +111,7 @@ impl History {
             .iter()
             .map(|term| match state.terms.get(&term.fqn) {
                 Some((_, revisions)) if !revisions.is_empty() => revisions.clone(),
-                // 履歴をまだ読めていない用語は、今の版だけ。
+                // 履歴をまだ読めていない用語は、今のバージョンだけ。
                 _ => vec![Revision {
                     version: term.version.clone(),
                     at: term.updated_at,
@@ -128,7 +128,7 @@ impl History {
     }
 }
 
-/// `GET /api/flow`: `/api/catalog` と同じ答えに、版の上がりと承認待ちの提案を足す。
+/// `GET /api/flow`: `/api/catalog` と同じ答えに、バージョンの上がりと承認待ちの提案を足す。
 pub(crate) async fn flow(shelf: Arc<Shelf>, history: Arc<History>) -> Response {
     // 期限は、問い合わせが来た時に 1 度だけ決める（控えの読み直しに使った分は、履歴の読みから引かれる）。
     let deadline = Instant::now() + TIMEOUT;
@@ -146,7 +146,7 @@ pub(crate) async fn flow(shelf: Arc<Shelf>, history: Arc<History>) -> Response {
     }
 }
 
-/// 答えに、版の上がりと承認待ちの提案を足す。用語集の一覧に無い用語集への提案は出さない。
+/// 答えに、バージョンの上がりと承認待ちの提案を足す。用語集の一覧に無い用語集への提案は出さない。
 pub fn with_flow(mut sheet: Sheet, catalog: &Catalog, told: &Told) -> Sheet {
     let index = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     sheet.steps = told

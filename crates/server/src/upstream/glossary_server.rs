@@ -101,7 +101,7 @@ impl Upstream {
         Err(bad())
     }
 
-    /// 用語 1 つの版の履歴（`ListTermRevisions` を、次のページが無くなるまで。古い順に並べ直す）。
+    /// 用語 1 つのバージョンの履歴（`ListTermRevisions` を、次のページが無くなるまで。古い順に並べ直す）。
     pub async fn revisions(&self, glossary: &str, term: &str) -> Result<Vec<Revision>, Trouble> {
         let bad = || self.unreadable("ListTermRevisions");
         let mut all = Vec::new();
@@ -162,13 +162,13 @@ impl Upstream {
     }
 }
 
-/// 用語の版 1 つ（絵に要る欄だけ）。
+/// 用語のバージョン 1 つ（絵に要る欄だけ）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Revision {
     pub version: String,
-    /// その版ができた時刻（UNIX のミリ秒）。
+    /// そのバージョンができた時刻（UNIX のミリ秒）。
     pub at: i64,
-    /// 版のでき方（呼ぶ先の字のまま）。
+    /// バージョンのでき方（呼ぶ先の字のまま）。
     pub source: String,
     pub deleted: bool,
 }

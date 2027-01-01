@@ -2,7 +2,7 @@
 //!
 //! ここには、native でも WebAssembly でも build できる物だけを置く（HTTP・時計・file には触れない。今の時刻は、呼ぶ側が渡す）。
 //!
-//! - [`NAME`]・[`VERSION`]: 製品の名と版。
+//! - [`NAME`]・[`VERSION`]: 製品の名とバージョン。
 //! - [`catalog`] は、読んだ用語集と用語の控えと、用語どうしの結び。
 //! - [`links`] は、用語の説明の中の link から、指す用語の名を拾う。
 //! - [`sheet`] は、絵の画面が読む答え（`/api/catalog`）の型。
@@ -13,7 +13,7 @@ pub mod sheet;
 /// 製品の名（画面の題・記録の行に出す字）。
 pub const NAME: &str = "glossary-view";
 
-/// 版（workspace の `Cargo.toml` の `version`）。
+/// バージョン（workspace の `Cargo.toml` の `version`）。
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[cfg(test)]
@@ -21,9 +21,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 名と版() {
+    fn 名とバージョン() {
         assert_eq!(NAME, "glossary-view");
-        // 版は `<数>.<数>.<数>` の形か、rc の `<数>.<数>.<数>-rc.<数>` の形（docs/src/release.md の「rc」）。
+        // バージョンは `<数>.<数>.<数>` の形か、rc の `<数>.<数>.<数>-rc.<数>` の形（docs/src/release.md の「rc」）。
         let (core, rc) = match VERSION.split_once("-rc.") {
             Some((core, rc)) => (core, Some(rc)),
             None => (VERSION, None),

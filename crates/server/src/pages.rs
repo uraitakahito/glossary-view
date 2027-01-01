@@ -1,7 +1,7 @@
 //! 頁: 一覧（`/`）と、用語 1 つの頁（`/glossary/<用語集の名>.<用語の名>`）。server が HTML を組んで返す。
 //!
 //! - script は持たない（CSP も許さない）。style は `/app.css` だけ。inline の `<style>` と `style` 属性は書かない。
-//! - 呼ぶ先から読んだ字（名・表示名・同義語・状態・版）は、全て escape して出す。説明（Markdown）は [`crate::markdown`] で HTML にする。
+//! - 呼ぶ先から読んだ字（名・表示名・同義語・状態・バージョン）は、全て escape して出す。説明（Markdown）は [`crate::markdown`] で HTML にする。
 //! - 言語は `Accept-Language` で選ぶ（[`crate::words`]）。答えに `Vary: Accept-Language` と `Content-Language` を付ける。
 //! - 控えを読めない時（前の控えも無い）は 503 の頁、用語が無い時は 404 の頁。前の控えを出す時は、頁の頭にその訳を出す。
 //! - 答えは `Cache-Control: no-cache`（ブラウザに古い頁を持たせない）。

@@ -34,7 +34,7 @@ impl Lang {
 /// 鍵・日本語・英語。
 pub const WORDS: &[(&str, &str, &str)] = &[
     // 上の帯
-    ("version", "版 { $version }", "Version { $version }"),
+    ("version", "バージョン { $version }", "Version { $version }"),
     ("views", "見方", "Views"),
     ("view-list", "一覧", "List"),
     ("view-stars", "星図", "Star map"),
@@ -101,7 +101,7 @@ pub const WORDS: &[(&str, &str, &str)] = &[
     ),
     (
         "canvas-label-flow",
-        "流れ。横は時間。用語集 1 つが帯 1 本、用語 1 つが行 1 本。小さい光は版、大きい光は承認待ちの提案。同じ中身を、横の一覧で字で読める",
+        "流れ。横は時間。用語集 1 つが帯 1 本、用語 1 つが行 1 本。小さい光はバージョン、大きい光は承認待ちの提案。同じ中身を、横の一覧で字で読める",
         "A timeline: time runs left to right, one band per glossary, one row per term. A small light is a version, a large light is a pending proposal. The list beside it has the same content as text",
     ),
     (
@@ -143,22 +143,26 @@ pub const WORDS: &[(&str, &str, &str)] = &[
     ),
     (
         "legend",
-        "区画の色: 今の版になった時刻が古いほど青、新しいほど橙",
+        "区画の色: 今のバージョンになった時刻が古いほど青、新しいほど橙",
         "Plot colour: blue for older versions, orange for newer",
     ),
     ("legend-old", "古い", "Older"),
     ("legend-new", "新しい", "Newer"),
     (
         "hint-flow",
-        "点か、一覧の ◎ を押すと、その用語の版の上がりが明るくなります。横は時間（UTC）の順で、同じ時刻の点は右へずらして並べ、下に線を引いてあります。",
+        "点か、一覧の ◎ を押すと、その用語のバージョンの上がりが明るくなります。横は時間（UTC）の順で、同じ時刻の点は右へずらして並べ、下に線を引いてあります。",
         "Click a dot, or ◎ in the list, to light up the versions of that term. Time (UTC) runs left to right; dots at the same time are fanned out to the right, with a line under them.",
     ),
     (
         "legend-flow",
-        "点の見方: 小さい光は版、大きい光は承認待ちの提案",
+        "点の見方: 小さい光はバージョン、大きい光は承認待ちの提案",
         "Dots: a small light is a version, a large light is a pending proposal",
     ),
-    ("legend-step", "版 { $count }", "Versions { $count }"),
+    (
+        "legend-step",
+        "バージョン { $count }",
+        "Versions { $count }",
+    ),
     (
         "legend-wait",
         "承認待ちの提案 { $count }",
@@ -167,7 +171,7 @@ pub const WORDS: &[(&str, &str, &str)] = &[
     ("waiting", "承認待ち", "Pending"),
     ("waits", "承認待ちの提案", "Pending proposals"),
     ("wait-new", "（今の用語に無い）", "(not a current term)"),
-    ("detail-versions", "版の履歴", "Versions"),
+    ("detail-versions", "バージョンの履歴", "Versions"),
     ("detail-waiting", "承認待ちの提案", "Pending proposals"),
     ("step-deleted", "消した", "deleted"),
     ("source-import", "取り込み", "import"),
@@ -260,7 +264,7 @@ mod tests {
     fn 値を差し込む() {
         assert_eq!(
             t_with(Lang::Ja, "version", &[("version", "0.1.0")]),
-            "版 0.1.0"
+            "バージョン 0.1.0"
         );
         assert_eq!(
             t_with(Lang::En, "upstream-returned", &[("status", "503")]),

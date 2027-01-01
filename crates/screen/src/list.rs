@@ -97,12 +97,12 @@ pub struct Detail {
     /// この用語が指す用語・この用語を指す用語。
     pub points_to: Vec<Tie>,
     pub pointed_by: Vec<Tie>,
-    /// 版の履歴（新しい順。答えに版の上がりが在る時だけ）と、この用語への承認待ちの提案。
+    /// バージョンの履歴（新しい順。答えにバージョンの上がりが在る時だけ）と、この用語への承認待ちの提案。
     pub versions: Vec<Version>,
     pub waiting: Vec<String>,
 }
 
-/// 版 1 つの字。
+/// バージョン 1 つの字。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Version {
     pub version: String,
@@ -180,7 +180,7 @@ pub fn detail(sheet: &Sheet, chart: &Chart, picked: usize, lang: Lang) -> Option
     })
 }
 
-/// 読む先の字（版のでき方・提案の種類）の、画面の字。知らない字は、そのまま出す。
+/// 読む先の字（バージョンのでき方・提案の種類）の、画面の字。知らない字は、そのまま出す。
 fn named(lang: Lang, prefix: &str, raw: &str) -> String {
     find(lang, &format!("{prefix}{raw}"))
         .unwrap_or(raw)
@@ -304,7 +304,7 @@ pub fn map_labels(
     isles.chain(plots).collect()
 }
 
-/// 流れの上に出す字: 帯の名（用語集の表示名）・時刻の目盛り・選んだ用語の版（点の下）・pointer の下の用語の名（いちばん新しい点の下）。
+/// 流れの上に出す字: 帯の名（用語集の表示名）・時刻の目盛り・選んだ用語のバージョン（点の下）・pointer の下の用語の名（いちばん新しい点の下）。
 pub fn flow_labels(
     sheet: &Sheet,
     plan: &Plan,
@@ -343,7 +343,7 @@ pub fn flow_labels(
         width: None,
         picked,
     };
-    // 選んだ用語の点: 版の字か、「承認待ち」。
+    // 選んだ用語の点: バージョンの字か、「承認待ち」。
     let marks = plan
         .dots
         .iter()
@@ -525,12 +525,12 @@ mod tests {
         assert_eq!(detail.points_to, [tie("見本の乙", "#example.beta")]);
         assert_eq!(detail.pointed_by, [tie("見本の丙", "#example.gamma")]);
         assert_eq!(super::detail(&sheet, &chart, 9, Lang::Ja), None);
-        // 版の上がりの無い答え（星図・地図）では、版の履歴は無い。
+        // バージョンの上がりの無い答え（星図・地図）では、バージョンの履歴は無い。
         assert!(detail.versions.is_empty() && detail.waiting.is_empty());
     }
 
     #[test]
-    fn 流れの答えでは_選んだ用語の字に_版の履歴と承認待ちの提案が付く() {
+    fn 流れの答えでは_選んだ用語の字に_バージョンの履歴と承認待ちの提案が付く() {
         use crate::flow::tests::flowing;
         let (sheet, chart) = (flowing(), Chart::of(&flowing()));
         let version = |version: &str, note: &str| Version {
@@ -580,7 +580,7 @@ mod tests {
     }
 
     #[test]
-    fn 流れの字は_帯の名と目盛りと_選んだ用語の版() {
+    fn 流れの字は_帯の名と目盛りと_選んだ用語のバージョン() {
         use crate::flow::tests::flowing;
         let sheet = flowing();
         let plan = Plan::of(&sheet, 800.0, 600.0);
@@ -596,7 +596,7 @@ mod tests {
         assert_eq!(plain[0], ("見本".to_owned(), LabelKind::Isle, false));
         assert_eq!(plain[1], ("2026-12-20".to_owned(), LabelKind::Tick, false));
         assert_eq!(plain[4].0, "2026-12-30");
-        // 用語 2 を選ぶ: 版 1 つと、承認待ちの提案 1 つ。
+        // 用語 2 を選ぶ: バージョン 1 つと、承認待ちの提案 1 つ。
         let picked = names(Some(2), None);
         assert_eq!(
             picked[5..],

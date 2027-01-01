@@ -74,7 +74,7 @@
   },
   "infra": {
     // 用語集の画面のサーバー（glossary-view の container）。止めると、開いている画面と、用語の頁への link が出なくなる。
-    // data も volume も持たないので、起こし直しても失う物は無い。起こす・止める・版を上げるのは、ほかの -view と同じ
+    // data も volume も持たないので、起こし直しても失う物は無い。起こす・止める・バージョンを上げるのは、ほかの -view と同じ
     // 「TPM に相談」（guard: tpm。持ち主の project の DevOps Engineer メンバーだけが打てる）。
     // 起こし方は docs の「動かす」（docs/src/run.md）: container の名は glossary-view・-p 127.0.0.1:8826:8826 だけ・volume 無し・-m 200M -c 1。
     // roster の guard の当て方（roster の docs-site の設定のページの「環境の手続き」）のうち、要るところだけ:
@@ -102,10 +102,10 @@
       // start の名は、上の match で guard に守られていること（roster setup が guard と同じ当て方で見て、守りの外の名は起こさない）。
       "start": ["glossary-view"],
       "healthz": "http://127.0.0.1:8826/healthz",
-      // roster setup が、この container の版と、この repo の vX.Y.Z の tag の最も新しい物を比べ、古ければ注と docs の頁を出す。
+      // roster setup が、この container のバージョンと、この repo の vX.Y.Z の tag の最も新しい物を比べ、古ければ注と docs の頁を出す。
       "version": {
         "container": "glossary-view",
-        "docs": "https://uraitakahito.github.io/glossary-view/run.html#版を上げる",
+        "docs": "https://uraitakahito.github.io/glossary-view/run.html#バージョンを上げる",
         "repo": "uraitakahito/glossary-view",
       },
     },

@@ -216,7 +216,7 @@ test('地図は、用語集を島、用語を区画に描き、選んだ用語�
   expect(problems).toEqual([]);
 });
 
-test('流れは /api/flow を読み、版の上がりを点、承認待ちの提案を光に描く（横は時間）', async ({ page, request }) => {
+test('流れは /api/flow を読み、バージョンの上がりを点、承認待ちの提案を光に描く（横は時間）', async ({ page, request }) => {
   const problems = collectProblems(page);
   const flow = await (await request.get('/api/flow')).json();
   expect([flow.terms.length, flow.steps.length, flow.pending.length]).toEqual([8, 9, 2]);
@@ -227,8 +227,8 @@ test('流れは /api/flow を読み、版の上がりを点、承認待ちの提
   await expect(body(page)).toHaveAttribute('data-view', 'flow');
   await expect(body(page)).toHaveAttribute('data-canvas', 'on');
   await expect(body(page)).toHaveAttribute('data-sheet', 'ready');
-  // 絵: 用語の在る用語集 1 つが帯 1 本、版 1 つが点 1 つ、承認待ちの提案 1 つが光 1 つ（四角は 2 つずつ）。
-  // 四角: 帯 2・用語の行の線 2（点が 2 つ在る「垣根」と「やかん」）・版 9・提案 2 × 2・同じ時刻の線 1（同じ時刻の版が 7 つ）。
+  // 絵: 用語の在る用語集 1 つが帯 1 本、バージョン 1 つが点 1 つ、承認待ちの提案 1 つが光 1 つ（四角は 2 つずつ）。
+  // 四角: 帯 2・用語の行の線 2（点が 2 つ在る「垣根」と「やかん」）・バージョン 9・提案 2 × 2・同じ時刻の線 1（同じ時刻のバージョンが 7 つ）。
   await expect(body(page)).toHaveAttribute('data-lanes', '2');
   await expect(body(page)).toHaveAttribute('data-steps', '9');
   await expect(body(page)).toHaveAttribute('data-pending', '2');
@@ -241,7 +241,7 @@ test('流れは /api/flow を読み、版の上がりを点、承認待ちの提
   await expect(ticks).toHaveText(['2026-12-20', '2026-12-26', '2026-12-30', '2027-01-03']);
   // 横の一覧の頭: 案内・点の見方と数・承認待ちの提案（出した順。今の用語に無い用語への提案は、選ぶ link を持たない）。
   await expect(page.locator('#list .hint')).toContainText('点か、一覧の ◎ を押すと');
-  await expect(page.locator('#list .legend .step')).toHaveText('版 9');
+  await expect(page.locator('#list .legend .step')).toHaveText('バージョン 9');
   await expect(page.locator('#list .legend .wait')).toHaveText('承認待ちの提案 2');
   await expect(page.locator('#list .waits li')).toHaveCount(2);
   await expect(page.locator('#list .waits li').nth(0)).toContainText('やかん');
@@ -249,7 +249,7 @@ test('流れは /api/flow を読み、版の上がりを点、承認待ちの提
   await expect(page.locator('#list .waits li').nth(1)).toContainText('見本の庭 · 新しい用語 · 2027-01-03 00:00 UTC');
   await expect(page.locator('#list .waits li a')).toHaveCount(1);
   await expect(page.locator('#list .row')).toHaveCount(8);
-  // 承認待ちの提案の用語を選ぶ: 点の下に版と「承認待ち」、横に版の履歴と提案。
+  // 承認待ちの提案の用語を選ぶ: 点の下にバージョンと「承認待ち」、横にバージョンの履歴と提案。
   await page.locator('#list .waits li a').click();
   await expect(body(page)).toHaveAttribute('data-selected', 'example-kitchen.kettle');
   await expect(page).toHaveURL(/\/flow#example-kitchen\.kettle$/);
@@ -257,7 +257,7 @@ test('流れは /api/flow を読み、版の上がりを点、承認待ちの提
   await expect(page.locator('#list .detail h2')).toHaveText('やかん');
   await expect(page.locator('#list .detail .waiting li')).toHaveText(['直し · 2027-01-02 00:00 UTC']);
   await expect(page.locator('#list .detail .versions li')).toHaveText(['0.12026-12-26 00:00 UTC · 取り込み']);
-  // 絵の点を押して選ぶ: 「垣根」のいちばん新しい版（版の字の上が、その点）。
+  // 絵の点を押して選ぶ: 「垣根」のいちばん新しいバージョン（バージョンの字の上が、その点）。
   await page.locator(`${group('example-garden')} .row`).nth(1).locator('a.pick').click();
   await expect(body(page)).toHaveAttribute('data-selected', 'example-garden.fence');
   await expect(page.locator('#labels .label.on')).toHaveText(['0.1', '0.2']);
