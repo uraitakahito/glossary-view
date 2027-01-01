@@ -311,7 +311,7 @@ test('流れは、帯が枠に入りきらなければ、行の高さを保っ�
   await expect(body(page)).toHaveAttribute('data-reel', String(first.tall - first.frame));
   await expect(page.locator('#labels .label.isle').last()).toHaveText('見本の台所');
   expect((await page.locator('#labels .label.tick').first().boundingBox())!.y).toBe(tick.y);
-  // 上の帯の用語（畝）を横の一覧で選ぶ: その行が見える所へ戻り、版の字が出る。
+  // 上の帯の用語（畝）を横の一覧で選ぶ: その行が見える所へ戻り、バージョンの字が出る。
   await page.locator(`${group('example-garden')} .row`).first().locator('a.pick').click();
   await expect(body(page)).toHaveAttribute('data-selected', 'example-garden.bed');
   await expect(body(page)).toHaveAttribute('data-reel', '0');

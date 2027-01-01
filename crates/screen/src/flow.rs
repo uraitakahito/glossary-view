@@ -725,7 +725,7 @@ pub(crate) mod tests {
         assert_eq!(stamp(plan.ticks[0].at, plan.grain), "00:00:00");
     }
 
-    /// 用語 0 と同じ用語集に、用語を 40 足した答え（版は 1 つずつ。帯 1 本に、行が 43 と、用語の無い提案の行 1 つ）。
+    /// 用語 0 と同じ用語集に、用語を 40 足した答え（バージョンは 1 つずつ。帯 1 本に、行が 43 と、用語の無い提案の行 1 つ）。
     fn crowded() -> Sheet {
         let mut sheet = flowing();
         for n in 0..40_u32 {

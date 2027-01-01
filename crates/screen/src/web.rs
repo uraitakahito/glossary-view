@@ -44,7 +44,7 @@ struct Shell {
     /// 絵の枠を入れる、縦に送れる入れ物（`#reel`）と、その中で送れる長さを決める物（`#more`。高さを CSSOM で置く）。
     reel: HtmlElement,
     more: HtmlElement,
-    /// 流れで、行が見える所へ送り終えた用語（選んだ用語が替わった時に 1 度だけ送る。その後は、人が送った所のまま）。
+    /// 流れで、行が見える所へ送り終えた用語（選んだ用語が替わった時に 1 度だけ送る。その後は、使う人が送った所のまま）。
     shown: Option<usize>,
     /// 流れの割り付けの縦の長さと、今の縦の送り（px。流れを描いた時だけ）。
     reeled: Option<(f32, f32)>,
@@ -103,10 +103,14 @@ pub fn start() -> Result<(), JsValue> {
     window.add_event_listener_with_callback("resize", resize.as_ref().unchecked_ref())?;
     resize.forget();
 
-    // 縦に送った: 送った分だけずらして、絵を描き直す。
+    // 縦に送った: 送った分だけずらして、絵を描き直す。pointer の下の点は替わるので、指すのをやめる（次に pointer が動いた時に引き直す）。
     let reeled = Closure::<dyn FnMut()>::new({
         let shell = shell.clone();
-        move || paint(&mut shell.borrow_mut())
+        move || {
+            let mut shell = shell.borrow_mut();
+            shell.hover = None;
+            paint(&mut shell);
+        }
     });
     shell
         .borrow()
