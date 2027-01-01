@@ -1,0 +1,366 @@
+//! 画面の状態: 見方・読みの頼みと答え・`document.body` の `data-` の欄に書く字。ブラウザには触れない（native で試験する）。
+use glossary_view_core::sheet::{Refusal, Sheet};
+
+use crate::words::{Lang, t, t_with};
+
+/// 読み直す間（ミリ秒）。用語集はゆっくり変わるので、1 分ごと。
+pub const REFRESH_MS: i32 = 60_000;
+
+/// 1 度の読みを待つ上限（ミリ秒）。画面のサーバーは 5 秒で答えを切るので、それより長く取る。
+/// 過ぎたら、答えが無い（[`Failure::Unreachable`]）と見る（つながったまま固まったサーバーで、古い物を黙って出し続けない）。
+pub const FETCH_TIMEOUT_MS: u32 = 8_000;
+
+/// 見方。path で決まる。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum View {
+    /// 星図。
+    #[default]
+    Stars,
+}
+
+impl View {
+    /// tab に並ぶ順。
+    pub const ALL: [Self; 1] = [Self::Stars];
+
+    /// id（`data-view` に書く）。
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Stars => "stars",
+        }
+    }
+
+    pub fn path(self) -> &'static str {
+        match self {
+            Self::Stars => "/stars",
+        }
+    }
+
+    /// 名の字の鍵。
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Stars => "view-stars",
+        }
+    }
+
+    /// path（`location.pathname`）から。知らない path は初めの見方。
+    pub fn from_path(path: &str) -> Self {
+        let path = path.trim_end_matches('/');
+        Self::ALL
+            .into_iter()
+            .find(|view| view.path() == path)
+            .unwrap_or_default()
+    }
+}
+
+/// 読めなかった訳（画面のサーバーとの間）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// 答えが無い。
+    Unreachable,
+    /// 200 でない答え。
+    Answered(u16),
+    /// 答えを読めない。
+    Unreadable,
+}
+
+impl Failure {
+    pub fn words(self, lang: Lang) -> String {
+        match self {
+            Self::Unreachable => t(lang, "failure-unreachable").to_owned(),
+            Self::Answered(status) => {
+                t_with(lang, "failure-answered", &[("status", &status.to_string())])
+            }
+            Self::Unreadable => t(lang, "failure-unreadable").to_owned(),
+        }
+    }
+}
+
+/// server が書いた訳（用語集の正本を読めなかった訳）の字。知らない種類は、そのまま出す
+/// （開いたままの画面が、版の新しい server の字を受けることが在る）。
+pub fn refusal_words(lang: Lang, refusal: &Refusal) -> String {
+    match refusal.trouble.as_str() {
+        "unreachable" => t(lang, "upstream-unreachable").to_owned(),
+        "slow" => t(lang, "upstream-slow").to_owned(),
+        "unreadable" => t(lang, "upstream-unreadable").to_owned(),
+        "returned" => t_with(
+            lang,
+            "upstream-returned",
+            &[(
+                "status",
+                &refusal.status.map(|s| s.to_string()).unwrap_or_default(),
+            )],
+        ),
+        other => other.to_owned(),
+    }
+}
+
+/// 絵を描く所の様子。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Canvas {
+    /// 描ける。
+    #[default]
+    On,
+    /// WebGL2 を使えない（字の一覧だけを出す）。
+    Off,
+    /// 描く所（GPU の context）を失った。戻ったら描き直す。
+    Lost,
+}
+
+impl Canvas {
+    /// `data-canvas` に書く字。
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::On => "on",
+            Self::Off => "off",
+            Self::Lost => "lost",
+        }
+    }
+}
+
+/// `data-` の欄に書く字。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Status {
+    pub lang: &'static str,
+    pub view: &'static str,
+    /// 絵を描けるか（`on`・`off`・`lost`）。
+    pub canvas: &'static str,
+    /// `loading`（まだ読めていない）・`ready`・`stale`（読み直せず、前の物を出している）・`failed`。
+    pub sheet: &'static str,
+    /// 用語集・用語・結びの数（読めていなければ空）。
+    pub glossaries: String,
+    pub terms: String,
+    pub links: String,
+}
+
+/// 画面の状態。
+#[derive(Debug, Default)]
+pub struct Screen {
+    pub lang: Lang,
+    pub view: View,
+    pub canvas: Canvas,
+    sheet: Option<Sheet>,
+    failure: Option<Failure>,
+    /// 出した頼みの番号と、使った答えの番号（遅れて届いた古い答えを捨てる）。
+    asked: u64,
+    used: u64,
+}
+
+impl Screen {
+    pub fn new(lang: Lang, path: &str) -> Self {
+        Self {
+            lang,
+            view: View::from_path(path),
+            ..Self::default()
+        }
+    }
+
+    /// 読む頼みを 1 つ出す（番号を返す）。
+    pub fn fetch(&mut self) -> u64 {
+        self.asked += 1;
+        self.asked
+    }
+
+    /// 頼み `id` の答え。使ったら `true`（もっと新しい頼みの答えを使った後なら、捨てて `false`）。
+    pub fn answered(&mut self, id: u64, answer: Result<Vec<u8>, Failure>) -> bool {
+        if id <= self.used {
+            return false;
+        }
+        self.used = id;
+        match answer.and_then(|body| serde_json::from_slice(&body).map_err(|_| Failure::Unreadable))
+        {
+            Ok(sheet) => {
+                self.sheet = Some(sheet);
+                self.failure = None;
+            }
+            // 前に読めた物は残す。
+            Err(failure) => self.failure = Some(failure),
+        }
+        true
+    }
+
+    /// いちばん新しく読めた答え。
+    pub fn sheet(&self) -> Option<&Sheet> {
+        self.sheet.as_ref()
+    }
+
+    /// 読み直せなかった訳の字（画面のサーバーとの間の訳が先。無ければ、server が書いた訳）。
+    fn stale(&self) -> Option<String> {
+        self.failure.map(|f| f.words(self.lang)).or_else(|| {
+            let refusal = self.sheet.as_ref()?.stale.as_ref()?;
+            Some(refusal_words(self.lang, refusal))
+        })
+    }
+
+    /// 読みの字（読んでいる・読めない・読み直せない）。読めていれば無い。
+    pub fn note(&self) -> Option<String> {
+        let key = match (&self.sheet, self.failure) {
+            (None, None) => return Some(t(self.lang, "sheet-loading").to_owned()),
+            (None, Some(_)) => "sheet-failed",
+            (Some(_), _) => "sheet-stale",
+        };
+        self.stale()
+            .map(|why| t_with(self.lang, key, &[("why", &why)]))
+    }
+
+    pub fn status(&self) -> Status {
+        let count = |n: Option<usize>| n.map(|n| n.to_string()).unwrap_or_default();
+        let sheet = self.sheet.as_ref();
+        Status {
+            lang: self.lang.id(),
+            view: self.view.id(),
+            canvas: self.canvas.id(),
+            sheet: match (sheet, self.stale()) {
+                (None, None) => "loading",
+                (None, Some(_)) => "failed",
+                (Some(_), Some(_)) => "stale",
+                (Some(_), None) => "ready",
+            },
+            glossaries: count(sheet.map(|s| s.glossaries.len())),
+            terms: count(sheet.map(|s| s.terms.len())),
+            links: count(sheet.map(|s| s.links.len())),
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use glossary_view_core::sheet::{SheetGlossary, SheetTerm};
+
+    use super::*;
+
+    /// 作り物の答え。用語集 2 つ（片方は用語が無い）・用語 3 つ・結び 2 本。
+    pub(crate) fn sheet() -> Sheet {
+        let term = |name: &str, display: &str| SheetTerm {
+            fqn: format!("example.{name}"),
+            glossary: 1,
+            display_name: display.to_owned(),
+            excerpt: format!("{display}の説明。"),
+        };
+        Sheet {
+            glossaries: vec![
+                SheetGlossary {
+                    name: "empty".to_owned(),
+                    display_name: "空の見本".to_owned(),
+                },
+                SheetGlossary {
+                    name: "example".to_owned(),
+                    display_name: "見本".to_owned(),
+                },
+            ],
+            terms: vec![
+                term("alpha", "見本の甲"),
+                term("beta", "見本の乙"),
+                term("gamma", "見本の丙"),
+            ],
+            links: vec![[0, 1], [2, 0]],
+            stale: None,
+        }
+    }
+
+    fn body() -> Vec<u8> {
+        serde_json::to_vec(&sheet()).unwrap()
+    }
+
+    #[test]
+    fn 見方は_path_で決まる() {
+        assert_eq!(View::from_path("/stars"), View::Stars);
+        assert_eq!(View::from_path("/stars/"), View::Stars);
+        assert_eq!(View::from_path("/else"), View::Stars);
+        for view in View::ALL {
+            assert_eq!(View::from_path(view.path()), view);
+        }
+    }
+
+    #[test]
+    fn 読めるまでは_loading_読めたら_ready() {
+        let mut screen = Screen::new(Lang::Ja, "/stars");
+        assert_eq!(screen.status().sheet, "loading");
+        assert_eq!(screen.note().as_deref(), Some("用語集を読んでいます…"));
+        let id = screen.fetch();
+        assert!(screen.answered(id, Ok(body())));
+        let status = screen.status();
+        assert_eq!(
+            (status.lang, status.view, status.canvas, status.sheet),
+            ("ja", "stars", "on", "ready")
+        );
+        assert_eq!(
+            [status.glossaries, status.terms, status.links],
+            ["2", "3", "2"]
+        );
+        assert_eq!(screen.note(), None);
+    }
+
+    #[test]
+    fn 読み直せなければ_前の物を残して訳を出す() {
+        let mut screen = Screen::new(Lang::Ja, "/stars");
+        let id = screen.fetch();
+        assert!(screen.answered(id, Err(Failure::Answered(503))));
+        assert_eq!(screen.status().sheet, "failed");
+        assert_eq!(
+            screen.note().as_deref(),
+            Some("用語集を読めません（画面のサーバーが 503 を返した）")
+        );
+        let id = screen.fetch();
+        assert!(screen.answered(id, Ok(body())));
+        let id = screen.fetch();
+        assert!(screen.answered(id, Err(Failure::Unreachable)));
+        assert_eq!(screen.status().sheet, "stale");
+        assert!(screen.sheet().is_some());
+        assert_eq!(
+            screen.note().as_deref(),
+            Some("読み直せません（画面のサーバーが答えない）。前に読めた物を出しています")
+        );
+        let id = screen.fetch();
+        assert!(screen.answered(id, Ok(b"{".to_vec())));
+        assert_eq!(
+            screen.note().as_deref(),
+            Some("読み直せません（答えを読めない）。前に読めた物を出しています")
+        );
+    }
+
+    #[test]
+    fn server_が前の控えを返した時は_その訳を出す() {
+        let mut screen = Screen::new(Lang::Ja, "/stars");
+        let stale = Sheet {
+            stale: Some(Refusal {
+                trouble: "returned".to_owned(),
+                status: Some(500),
+            }),
+            ..sheet()
+        };
+        let id = screen.fetch();
+        assert!(screen.answered(id, Ok(serde_json::to_vec(&stale).unwrap())));
+        assert_eq!(screen.status().sheet, "stale");
+        assert_eq!(
+            screen.note().as_deref(),
+            Some("読み直せません（用語集の正本が 500 を返した）。前に読めた物を出しています")
+        );
+        let later = Refusal {
+            trouble: "later-added".to_owned(),
+            status: None,
+        };
+        assert_eq!(refusal_words(Lang::En, &later), "later-added");
+    }
+
+    #[test]
+    fn 遅れて届いた古い答えは捨てる() {
+        let mut screen = Screen::new(Lang::En, "/stars");
+        let (old, new) = (screen.fetch(), screen.fetch());
+        assert!(screen.answered(new, Ok(body())));
+        assert!(!screen.answered(old, Err(Failure::Unreachable)));
+        assert_eq!(screen.status().sheet, "ready");
+    }
+
+    #[test]
+    fn 絵を描く所の様子を_data_の欄に書く() {
+        let mut screen = Screen::new(Lang::Ja, "/stars");
+        for (canvas, id) in [
+            (Canvas::Off, "off"),
+            (Canvas::Lost, "lost"),
+            (Canvas::On, "on"),
+        ] {
+            screen.canvas = canvas;
+            assert_eq!(screen.status().canvas, id);
+        }
+    }
+}

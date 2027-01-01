@@ -5,8 +5,10 @@
 //! - [`NAME`]・[`VERSION`]: 製品の名と版。
 //! - [`catalog`] は、読んだ用語集と用語の控えと、用語どうしの結び。
 //! - [`links`] は、用語の説明の中の link から、指す用語の名を拾う。
+//! - [`sheet`] は、絵の画面が読む答え（`/api/catalog`）の型。
 pub mod catalog;
 pub mod links;
+pub mod sheet;
 
 /// 製品の名（画面の題・記録の行に出す字）。
 pub const NAME: &str = "glossary-view";

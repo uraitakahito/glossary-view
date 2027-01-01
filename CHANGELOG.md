@@ -4,6 +4,17 @@
 
 ## 未公開
 
+- 絵の画面の土台（GLOSSARY-3）。絵（星図・地図・流れ）を描く画面の骨で、絵はまだ下地。読む先の要る版は変わらない。
+  - 絵の画面の入口 `/stars`（星図の path）。ブラウザの中の WebAssembly が、同じ server の `/api/catalog` を読み、canvas（WebGL2）に用語 1 つを光 1 つで描き、横に用語集ごとの用語の一覧（HTML。用語の頁への link）を出す。1 分ごとに読み直す。結びの線などの星図の絵は、次に足す。
+  - `GET /api/catalog`: 絵の画面が読む JSON（用語集・用語・説明の中の link から拾った結び）。読み直せない時は前の控えと訳（`stale`）、控えが無ければ 503 と訳。
+  - WebGL2 を使えないブラウザでは、訳を出して一覧の頁へ導く。絵を描く所（GPU の context）を失ったら訳を出し、戻ったら描き直す。WebAssembly を起こせない時は、訳と一覧の頁への link。
+  - 一覧と用語の頁の頭に、星図への link。頁そのものは、今までどおり script を持たない。
+  - 絵の画面の入口（`/stars`）だけ、CSP が同じ源の script・WebAssembly を組むこと（`'wasm-unsafe-eval'`）・同じ源への通信を許す。頁の CSP は、今までどおり script と通信を許さない。
+  - `/healthz` に欄 `web`（埋め込んだ絵の画面が build した物 `built` か、代わりの物 `placeholder` か）。release の image は `built`。
+  - `GET /licenses/<名>`: 絵の画面と一緒に配る物の許しの文（`glossary-view-web.third-party.txt`・`rust-std-COPYRIGHT.html`）。
+  - 動かし方: 変わらない（設定・口・container の名は同じ）。image の `/licenses` に、絵の画面の crate の一覧が 1 つ増えた。
+  - 作り: 画面の crate（`crates/screen`。wasm-bindgen と web-sys）・`ci/build-web.sh`・ブラウザの試験（`e2e/`。Playwright と、作り物の上流）・CI の job `web` と `e2e`。
+
 ## 0.1.0
 
 初めの版。用語集の一覧と、用語 1 つの頁。読む先の要る版は glossary-server 0.2.0。

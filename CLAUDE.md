@@ -8,15 +8,16 @@
 - `crates/core`: server と画面の両方が使う物（名と版・用語集と用語の控えの型と結びの `catalog.rs`・説明の link から指す用語の名を拾う `links.rs`）。HTTP・時計・file に触れない。wasm でも build できる物だけを置く。
 - `crates/glossary-server-client`: glossary-server を呼ぶ側の crate（package `glossary_server_client`）。`model/` の定義から `ci/gen.sh` が作った物で、手で直さない。workspace の member だが default-members の外（試験は `cargo test --locked -p glossary_server_client`）。
 - `model/`: glossary-server の定義（`glossary-server/glossary-server.smithy`。release の tag から取り、`ci/gen.sh` の PINS の digest で固める。版は `ci/upstream.env`）・`smithy-build.json`・`smithy-lock.json`。`ci/gen.sh` で取り直して作り直し、`--check` で確かめ（CI の job `model`）、`--lock` で jar の一覧を作り直す。上げ方は `docs/src/development.md` の「呼ぶ先の版を上げる時」。
+- `crates/screen`: 絵の画面（package `glossary-view-screen`）。wasm にして server が埋め込んで配る（`ci/build-web.sh` が `crates/server/web/` に置く。無ければ server は代わりの物を埋め込み、`/healthz` の `web` が `placeholder`）。読むのは同じ server の `/api/catalog`（`crates/server/src/sheet.rs`。型は `crates/core/src/sheet.rs`）だけ。画面の今の状態は `document.body` の `data-` の欄に出す（ブラウザの試験 `e2e/` が読む。作り物の上流は `e2e/stub.mjs`）。
 - 設定は 2 つ: `GLOSSARY_VIEW_LISTEN`（既定 `127.0.0.1:8826`）と `GLOSSARY_VIEW_UPSTREAM_URL`（既定 `http://127.0.0.1:8815`。`http://<host>:<port>` の形だけで、形が違えば起きない）。
 - 用語どうしの結びは glossary-server の欄に無いので、説明の中の link から拾う（形は `docs/src/development.md` の「用語の結び」。無い用語への link は結ばない）。
 
 ## 見方と段
 
-- 見方: 一覧（`/`。入口。検索付き）・用語 1 つの頁（`/glossary/<用語集の名>.<用語の名>`）・星図（`/stars`。用語を星、説明の中の用語への link を線に描く）・地図（`/map`。用語集を島、用語を区画に描く）・流れ（`/flow`。版の上がりと承認待ちの提案を時間の軸に描く）。
+- 見方（`/stars` は土台だけ在る。`/map`・`/flow` はまだ無い）: 一覧（`/`。入口。検索付き）・用語 1 つの頁（`/glossary/<用語集の名>.<用語の名>`）・星図（`/stars`。用語を星、説明の中の用語への link を線に描く）・地図（`/map`。用語集を島、用語を区画に描く）・流れ（`/flow`。版の上がりと承認待ちの提案を時間の軸に描く）。
 - 一覧と用語の頁は、server が HTML を組んで返す（script も wasm も要らない）。用語の頁の path は、ほかの道具が `<この画面の URL>/glossary/<項>` の形で link を張るので、変えない。
 - 星図・地図・流れは 1 つの wasm（`crates/screen`。wasm-bindgen と web-sys で WebGL2 を直に使い、shader は GLSL ES 3.00。egui・wgpu は使わない）で描き、字・一覧・押す物は canvas に重ねた HTML。
-- 段: 骨 → 読み（Smithy の定義から呼ぶ側の crate・glossary-server の読みと控え・説明の link から用語の結びを拾う計算・作り物の上流）→ 頁と一覧（今。HTML・Markdown の出し方。ブラウザの試験は絵の土台の段で足す）→ v0.1.0（共有の `8826` に起こす）→ 絵の土台（wasm の画面の骨・見方の tab・`ci/build-web.sh`）→ 星図 → v0.2.0 → 地図 → 流れ → v0.3.0。段ごとに、要る物（読む道・部品・試験）をその段で足す。先の段の物を先に置かない。
+- 段: 骨 → 読み（Smithy の定義から呼ぶ側の crate・glossary-server の読みと控え・説明の link から用語の結びを拾う計算・作り物の上流）→ 頁と一覧（HTML・Markdown の出し方）→ v0.1.0（共有の `8826` に起こす）→ 絵の土台（今。wasm の画面の骨・星図の path と下地の絵・`ci/build-web.sh`・ブラウザの試験。見方の tab の切り替えは、2 つ目の見方が出来る地図の段で足す）→ 星図 → v0.2.0 → 地図 → 流れ → v0.3.0。段ごとに、要る物（読む道・部品・試験）をその段で足す。先の段の物を先に置かない。
 - 共有の glossary-server（`8815`）には、読むだけの要求（GET）だけを当てる。
 
 ## 決まり

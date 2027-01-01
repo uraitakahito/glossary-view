@@ -264,6 +264,9 @@ async fn どの答えにも_nosniff_と_no_referrer_を付け_画面には_csp_�
     for (path, html) in [
         ("/", true),
         ("/no/such", true),
+        ("/glossary/example.none", true),
+        ("/api/catalog", false),
+        ("/boot.js", false),
         ("/healthz", false),
         ("/app.css", false),
     ] {
@@ -282,7 +285,7 @@ async fn どの答えにも_nosniff_と_no_referrer_を付け_画面には_csp_�
             .get(header::CONTENT_SECURITY_POLICY)
             .map(|v| v.to_str().unwrap());
         if html {
-            // 頁は script を持たないので、script と通信を許す字が無い。form は、探す欄（同じ源）だけ。
+            // 頁は、script と通信を許さない。form は、探す欄（同じ源）だけ。
             assert_eq!(
                 csp,
                 Some(
@@ -295,4 +298,14 @@ async fn どの答えにも_nosniff_と_no_referrer_を付け_画面には_csp_�
             assert_eq!(csp, None, "{path}");
         }
     }
+    // 絵の画面の入口だけは、自分が配る script・wasm・通信を許す CSP。
+    let (_, headers, _) = send(&app, get("/stars")).await;
+    assert_eq!(
+        headers.get(header::CONTENT_SECURITY_POLICY).unwrap(),
+        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    );
+    assert_eq!(
+        headers.get(header::CONTENT_SECURITY_POLICY).unwrap(),
+        glossary_view::SCREEN_CSP
+    );
 }

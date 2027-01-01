@@ -1,34 +1,49 @@
 //! glossary-view の server: 用語集（glossary）の画面を配る所。
 //!
 //! - 設定（[`config`]）・アクセス制御の層（`guard.rs`。断る答えの形は `errors.rs`）・`/healthz`・
-//!   頁の style と tab の印を配るパス（`web.rs`）。
+//!   頁の style と tab の印・絵の画面の入口と script と wasm を配るパス（`web.rs`）・絵の画面と一緒に配る物の許しの文
+//!   （`/licenses/<名>`。`licenses.rs`）。
 //! - glossary-server を読む所（[`upstream`]）と、読んだ用語集と用語の控え（[`shelf`]）。
 //! - 頁（`pages.rs`）: 一覧（`/`）と、用語 1 つの頁（`/glossary/<項>`）。server が HTML を組む（字は [`words`]、説明は [`markdown`]）。
+//! - 絵の画面が読むパス（`/api/catalog`。[`sheet`]。控えを、絵に要る欄だけの JSON にして返す）。
 //!
 //! disk には何も書かない（読んだ答えを memory に控えるだけ）。鍵も token も持たない。
 pub mod config;
 mod errors;
 mod guard;
+mod licenses;
 pub mod markdown;
 mod pages;
+pub mod sheet;
 pub mod shelf;
 pub mod upstream;
 mod web;
 pub mod words;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
+use axum::extract::Path;
 use axum::http::{HeaderMap, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use tower_http::compression::CompressionLayer;
 
-/// 画面の応答に付ける Content-Security-Policy。style と画像は、glossary-view 自身が配る file だけを許す。
-/// 頁は script を持たず、どこにも聞かないので、script と通信は許さない。form は、探す欄（同じ源の `GET /`）だけ。
+pub use crate::licenses::{DEFAULT_DIR as DEFAULT_LICENSES_DIR, HTML_CSP as LICENSES_HTML_CSP};
+
+/// 頁（一覧・用語・無い頁・読めない時）の応答に付ける Content-Security-Policy。script と通信は許さない
+/// （頁は script を持たず、どこにも聞かない。人の書いた説明を HTML にして出すので、2 枚目の守りにする）。
+/// 許すのは、同じ源の style・画像と、探す欄の form（同じ源の `GET /`）だけ。
+/// 自分の CSP を付けない HTML の答えには、アクセス制御の層（`guard::stamp`）がこれを付ける。
 pub const CSP: &str = "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+/// 絵の画面の入口（`/stars`）の応答に付ける Content-Security-Policy。頁の CSP に、同じ源の script と通信を足した物。
+/// 絵の画面は WebAssembly で配るので、`'wasm-unsafe-eval'` で wasm を組んで動かすことだけを許す。
+/// JavaScript の `eval`（`'unsafe-eval'`）と、inline の script・`<style>`・要素の `style` 属性は許さない。
+pub const SCREEN_CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 /// 1 つの問い合わせにかけてよい長さ。過ぎれば 503 `Unavailable` で返す。
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -45,6 +60,8 @@ pub struct Config {
     pub upstream: String,
     /// 読んだ控えを、読み直さずに使う長さ（既定は [`shelf::KEEP`]。試験は短くする）。
     pub keep: Duration,
+    /// `/licenses/<名>` が読む folder（既定は [`DEFAULT_LICENSES_DIR`]。image の `/licenses`）。
+    pub licenses_dir: PathBuf,
 }
 
 impl Default for Config {
@@ -53,6 +70,7 @@ impl Default for Config {
             timeout: REQUEST_TIMEOUT,
             upstream: config::DEFAULT_UPSTREAM_URL.to_owned(),
             keep: shelf::KEEP,
+            licenses_dir: PathBuf::from(DEFAULT_LICENSES_DIR),
         }
     }
 }
@@ -78,12 +96,20 @@ pub fn app_with(config: Config) -> Router {
         upstream::Upstream::new(&config.upstream),
         config.keep,
     ));
+    let licenses_dir = Arc::new(config.licenses_dir);
     let mut router = Router::new()
         .route("/healthz", get(healthz))
         .route("/", get(pages::index))
         .route("/glossary/{fqn}", get(pages::term))
+        .route(glossary_view_core::sheet::API, get(sheet::sheet))
         .fallback(pages::not_found)
-        .with_state(shelf);
+        .with_state(shelf)
+        .route(
+            licenses::PATH,
+            get(move |Path(name): Path<String>| async move {
+                licenses::serve(&licenses_dir, &name).await
+            }),
+        );
     for (n, asset) in web::ASSETS.iter().enumerate() {
         router = router.route(
             asset.path,
@@ -113,6 +139,8 @@ async fn healthz() -> Response {
         "status": "ok",
         "version": env!("CARGO_PKG_VERSION"),
         "now": now,
+        // 埋め込んだ絵の画面が、build した物（built）か、代わりの物（placeholder）か。
+        "web": web::KIND,
     });
     (
         [(header::CONTENT_TYPE, "application/json")],

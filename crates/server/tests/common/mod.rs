@@ -4,6 +4,7 @@
 
 pub mod glossary_server;
 
+use std::path::Path;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -28,6 +29,15 @@ pub fn app() -> Router {
 pub fn app_timing(timeout: Duration) -> Router {
     glossary_view::app_with(glossary_view::Config {
         timeout,
+        upstream: NO_UPSTREAM.to_owned(),
+        ..glossary_view::Config::default()
+    })
+}
+
+/// 許しの文（`/licenses/<名>`）を読む folder を替えた Router。
+pub fn app_licenses(dir: &Path) -> Router {
+    glossary_view::app_with(glossary_view::Config {
+        licenses_dir: dir.to_owned(),
         upstream: NO_UPSTREAM.to_owned(),
         ..glossary_view::Config::default()
     })

@@ -1,0 +1,133 @@
+// 画面を、本物の glossary-view-server を相手に、作り物の上流（stub.mjs。用語集 3 つ・用語 8 つ・結び 7 本）を読ませて、
+// 本物のブラウザで開く。
+// - 一覧と用語の頁は、server が組んだ HTML。script は持たない。
+// - 絵の画面（/stars）の字は HTML なので、一覧の行は DOM の要素として引ける。絵は canvas（WebGL2）なので、画面が
+//   `document.body` に書く `data-` の欄（crates/screen/src/web.rs の write）を見る。
+import { expect, test } from '@playwright/test';
+import { body, collectProblems, openReady } from './helpers';
+
+const group = (id: string) => `#list section[data-group="${id}"]`;
+
+test('一覧の頁は script 無しで出て、用語の頁と、説明の中の link でほかの用語へ移れる（console の誤りと CSP の違反は 0）', async ({ page }) => {
+  const problems = collectProblems(page);
+  await page.goto('/');
+  await expect(page).toHaveTitle('用語集 - glossary-view');
+  await expect(page.locator('script')).toHaveCount(0);
+  await expect(page.locator('main section')).toHaveCount(3);
+  await expect(page.locator('main a[href^="/glossary/"]')).toHaveCount(8);
+  await page.locator('main a[href="/glossary/example-kitchen.kettle"]').click();
+  await expect(page).toHaveURL(/\/glossary\/example-kitchen\.kettle$/);
+  await expect(page.locator('h1')).toHaveText('やかん');
+  // 説明の中の link は、同じ画面の用語の頁へ移る。
+  await page.locator('main a[href="/glossary/example-kitchen.stove"]').first().click();
+  await expect(page.locator('h1')).toHaveText('こんろ');
+  // 探す欄。
+  await page.locator('input[name="q"]').fill('じょうろ');
+  await page.locator('button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/\?q=/);
+  await expect(page.locator('main a[href="/glossary/example-garden.watering-can"]')).toHaveCount(1);
+  // 上の帯から、星図へ。
+  await page.locator('header nav.views a[href="/stars"]').click();
+  await expect(body(page)).toHaveAttribute('data-state', 'ready');
+  expect(problems).toEqual([]);
+});
+
+test('星図は /api/catalog を読み、WebGL2 で描き、横の一覧に全ての用語を出す（console の誤りと CSP の違反は 0）', async ({ page, request }) => {
+  const problems = collectProblems(page);
+  const sheet = await (await request.get('/api/catalog')).json();
+  expect([sheet.glossaries.length, sheet.terms.length, sheet.links.length]).toEqual([3, 8, 7]);
+  await openReady(page, '/stars');
+  await expect(page).toHaveTitle('glossary-view');
+  await expect(body(page)).toHaveAttribute('data-view', 'stars');
+  await expect(body(page)).toHaveAttribute('data-lang', 'ja');
+  await expect(body(page)).toHaveAttribute('data-canvas', 'on');
+  await expect(body(page)).toHaveAttribute('data-sheet', 'ready');
+  await expect(body(page)).toHaveAttribute('data-glossaries', '3');
+  await expect(body(page)).toHaveAttribute('data-terms', '8');
+  await expect(body(page)).toHaveAttribute('data-links', '7');
+  // 絵: 用語 1 つが光 1 つ。
+  await expect(body(page)).toHaveAttribute('data-quads', '8');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+  await expect(page.locator('#no-canvas')).toBeHidden();
+  await expect(page.locator('#note')).toBeHidden();
+  // 上の帯: 一覧への link と、見方の tab。
+  await expect(page.locator('#band nav.views a')).toHaveText(['一覧', '星図']);
+  await expect(page.locator('#band a[data-view="stars"]')).toHaveAttribute('aria-current', 'page');
+  // 一覧の節（用語集の名の順）と、数。
+  expect(await page.locator('#list section').evaluateAll((all) => all.map((s) => (s as HTMLElement).dataset.group))).toEqual([
+    'example-empty', 'example-garden', 'example-kitchen',
+  ]);
+  await expect(page.locator(`${group('example-kitchen')} h2`)).toHaveText('見本の台所5');
+  await expect(page.locator(`${group('example-garden')} .row .name`)).toHaveText(['畝', '垣根', 'じょうろ']);
+  await expect(page.locator(`${group('example-empty')} .empty`)).toHaveText('この用語集に、用語はまだありません。');
+  await expect(page.locator(`${group('example-kitchen')} .row .sub`).first()).toHaveText('料理に足す草。庭の畝 で育てる。');
+  const contexts = await page.locator('canvas#screen').evaluate((canvas: HTMLCanvasElement) => ({
+    webgl2: canvas.getContext('webgl2') !== null,
+    width: canvas.width > 0 && canvas.height > 0,
+    label: canvas.getAttribute('aria-label'),
+  }));
+  expect(contexts).toEqual({ webgl2: true, width: true, label: expect.stringContaining('用語の絵') });
+  // 一覧の行から、用語の頁へ。
+  await page.locator(`${group('example-garden')} .row .name`).first().click();
+  await expect(page).toHaveURL(/\/glossary\/example-garden\.bed$/);
+  await expect(page.locator('h1')).toHaveText('畝');
+  expect(problems).toEqual([]);
+});
+
+test('英語のブラウザでは、字が英語になる', async ({ browser }) => {
+  const context = await browser.newContext({ locale: 'en-US' });
+  const page = await context.newPage();
+  const problems = collectProblems(page);
+  await openReady(page, '/stars');
+  await expect(body(page)).toHaveAttribute('data-lang', 'en');
+  await expect(page.locator('#band nav.views a')).toHaveText(['List', 'Star map']);
+  await expect(page.locator('#licenses')).toHaveText('Third-party licenses');
+  expect(problems).toEqual([]);
+  await context.close();
+});
+
+test('WebGL2 を使えないブラウザでは、訳を出して一覧の頁へ導き、横の一覧は出す', async ({ page }) => {
+  const problems = collectProblems(page);
+  // WebGL2 を使えないブラウザの代わり: canvas が webgl2 の context を渡さない。
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      if (kind === 'webgl2') return null;
+      return (original as (...args: unknown[]) => unknown).call(this, kind, ...rest);
+    } as typeof original;
+  });
+  await openReady(page, '/stars');
+  await expect(body(page)).toHaveAttribute('data-canvas', 'off');
+  await expect(body(page)).toHaveAttribute('data-sheet', 'ready');
+  await expect(body(page)).toHaveAttribute('data-quads', '0');
+  await expect(page.locator('#no-canvas')).toBeVisible();
+  await expect(page.locator('#no-canvas')).toContainText('WebGL2 を使えない');
+  await expect(page.locator('canvas#screen')).toBeHidden();
+  // 横の一覧は、そのまま読める。
+  await expect(page.locator('#list .row')).toHaveCount(8);
+  await page.locator('#no-canvas a').click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('main a[href^="/glossary/"]')).toHaveCount(8);
+  expect(problems).toEqual([]);
+});
+
+test('絵を描く所（GPU の context）を失ったら訳を出し、戻ったら描き直す', async ({ page }) => {
+  const problems = collectProblems(page);
+  await openReady(page, '/stars');
+  await expect(body(page)).toHaveAttribute('data-quads', '8');
+  // ブラウザが context を取り上げる代わり（WEBGL_lose_context）。
+  await page.locator('canvas#screen').evaluate((canvas: HTMLCanvasElement) => {
+    const lose = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
+    (window as unknown as { lose: WEBGL_lose_context }).lose = lose;
+    lose.loseContext();
+  });
+  await expect(body(page)).toHaveAttribute('data-canvas', 'lost');
+  await expect(body(page)).toHaveAttribute('data-quads', '0');
+  await expect(page.locator('#no-canvas')).toContainText('戻ったら描き直します');
+  await expect(page.locator('#list .row')).toHaveCount(8);
+  await page.evaluate(() => (window as unknown as { lose: WEBGL_lose_context }).lose.restoreContext());
+  await expect(body(page)).toHaveAttribute('data-canvas', 'on');
+  await expect(body(page)).toHaveAttribute('data-quads', '8');
+  await expect(page.locator('#no-canvas')).toBeHidden();
+  expect(problems).toEqual([]);
+});

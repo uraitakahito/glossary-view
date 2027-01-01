@@ -69,6 +69,8 @@ fn page(headers: &HeaderMap, html: &str, lang: &str) {
         html.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\">"),
         "{html}"
     );
+    // 上の帯に、絵の見方（星図）への link。
+    assert!(html.contains("<a href=\"/stars\">"), "{html}");
     assert!(!html.contains("<script"), "{html}");
     assert!(!html.contains("<style"), "{html}");
     assert!(!html.contains("style="), "{html}");
