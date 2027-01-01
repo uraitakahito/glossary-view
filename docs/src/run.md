@@ -10,18 +10,22 @@ Apple Container（`container` CLI）で、release の image を動かします�
 | image | `ghcr.io/uraitakahito/glossary-view:latest`（いちばん新しい版。版ごとの名 `ghcr.io/uraitakahito/glossary-view:v<version>` も在り、release に digest があります。arm64） |
 | container | `glossary-view`（`127.0.0.1:8826` → 中の 8826。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | host のブラウザから `http://127.0.0.1:8826/`（画面） |
-| data | 無い（DB も volume も持たない。鍵も token も持たない） |
-| 記録 | `container logs glossary-view`（起きた時の行・止める合図・断った要求の行） |
+| 読む先 | glossary-server の API（読むだけ。container からは `http://glossary-server.box:8080`） |
+| data | 無い（DB も volume も持たない。鍵も token も持たない。glossary-server から読んだ用語集と用語を memory に控えるだけで、止めれば消える） |
+| 記録 | `container logs glossary-view`（起きた時の行・止める合図・断った要求の行・glossary-server に聞けなかった時の行） |
 
 ## 設定
 
-設定は環境変数 1 つです。起きる時に 1 度読みます。待ち受けられないなら、訳を出して起きません。空の値は、書かないのと同じです。
+設定は環境変数 2 つです。起きる時に 1 度読みます。形が違う・待ち受けられないなら、訳を出して起きません。空の値は、書かないのと同じです。
 
 | 名 | 中身 | 既定 |
 |---|---|---|
 | `GLOSSARY_VIEW_LISTEN` | 待ち受ける所。port を `0` にすると、空いた port を OS が選び、起きた時の記録の行に出る | `127.0.0.1:8826`（image の中では `0.0.0.0:8826`。image の既定のままでよい） |
 
-- glossary-server を読む先の設定は、まだありません（読む所を足す段で足します）。
+| `GLOSSARY_VIEW_UPSTREAM_URL` | glossary-server の API の聞く先。`http://<host>:<port>` の形（host は英数字と `.`・`-`、port は 1〜65535。後ろの `/` 1 つは受ける。パス・`https://`・利用者の名は受けない）。形が違えば、名と字を添えた訳を出して起きない。server だけが読む先で、読むだけ（`Host: 127.0.0.1` で送る。token は送らない） | `http://127.0.0.1:8815`（container の外で動かす時だけ届く） |
+
+- container の中の `127.0.0.1` は container 自身で、host の port には届きません。container で動かす時は、呼ぶ先の container の名で `GLOSSARY_VIEW_UPSTREAM_URL=http://glossary-server.box:8080` と書きます（名で届く時。既定の network では、Apple Container の DNS が domain `box` の名を答えます。domain の付かない名では届きません）。
+- glossary-server が止まっていても、glossary-view は起きます（起きる時には聞きません）。今の代わりの画面は、glossary-server を読みません（読むのは、これから足す一覧と用語の頁）。
 
 ## 起こす
 
@@ -29,8 +33,10 @@ Apple Container（`container` CLI）で、release の image を動かします�
 
 ```sh
 container image pull ghcr.io/uraitakahito/glossary-view:latest
-container run -d --name glossary-view -p 127.0.0.1:8826:8826 -m 200M -c 1 ghcr.io/uraitakahito/glossary-view:latest
+container run -d --name glossary-view -p 127.0.0.1:8826:8826 -m 200M -c 1 -e GLOSSARY_VIEW_UPSTREAM_URL=http://glossary-server.box:8080 ghcr.io/uraitakahito/glossary-view:latest
 ```
+
+- glossary-server より先に起こしてもかまいません（起きる時には聞きません）。
 
 `latest` は、いちばん新しい版（rc でない）を指す名で、版を出すたびに、release の workflow が終わった時に替わります。版を決めて起こすなら、`latest` を `v<version>`（例 `v0.1.0`）に替えて打ちます。起こした版は「確かめる」の 2 の `version` で見ます。
 
@@ -80,7 +86,7 @@ container start glossary-view
 1. `container list` で `glossary-view` が `running`。
 2. `curl -fsS http://127.0.0.1:8826/healthz` が `{"now":"…","status":"ok","version":"<version>"}` の中身を返す（`version` が起こした版）。これは glossary-view 自身が生きているかで、glossary-server には聞きません。
 3. `lsof -nP -iTCP:8826 -sTCP:LISTEN` が `127.0.0.1:8826` だけを出す（`*:` で始まる行があれば LAN に開いている）。
-4. ブラウザで `http://127.0.0.1:8826/` を開き、題「glossary-view」と、「作っている途中」の段落が出る（今は代わりの画面。[画面](screen.md)）。出ない時は、`container logs glossary-view` を読みます。起きた時の行に `glossary-view <version> listen=0.0.0.0:8826` が出ます。画面が 403 になる時は、断った要求の行（`refused`）に訳が出ます。
+4. ブラウザで `http://127.0.0.1:8826/` を開き、題「glossary-view」と、「作っている途中」の段落が出る（今は代わりの画面。[画面](screen.md)）。出ない時は、`container logs glossary-view` を読みます。起きた時の行は `glossary-view <version> listen=0.0.0.0:8826 upstream=http://glossary-server.box:8080` です。画面が 403 になる時は、断った要求の行（`refused`）に訳が出ます。
 
 ## 決まり
 
@@ -102,10 +108,10 @@ curl -s http://127.0.0.1:33826/healthz
 # {"now":"…","status":"ok","version":"0.1.0"}
 ```
 
-起きた時の記録の行には、版と待ち受ける所が出ます。
+起きた時の記録の行には、版と待ち受ける所と聞く先が出ます。
 
 ```text
-glossary-view 0.1.0 listen=127.0.0.1:33826
+glossary-view 0.1.0 listen=127.0.0.1:33826 upstream=http://127.0.0.1:8815
 ```
 
 image で試す時は、手元で `Containerfile` から作り、release の image の代わりに、その名で起こします（container の名と host の port も、動かしている物と分けます）。

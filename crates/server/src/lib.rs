@@ -1,11 +1,15 @@
 //! glossary-view の server: 用語集（glossary）の画面を配る所。
 //!
-//! 今あるのは骨だけ: 設定（[`config`]）・アクセス制御の層（`guard.rs`。断る答えの形は `errors.rs`）・`/healthz`・
-//! 代わりの画面を配るパス（`/` と、その style・tab の印。`web.rs`）。
-//! data は持たない。鍵も token も持たない。
+//! - 設定（[`config`]）・アクセス制御の層（`guard.rs`。断る答えの形は `errors.rs`）・`/healthz`・
+//!   代わりの画面を配るパス（`/` と、その style・tab の印。`web.rs`）。
+//! - glossary-server を読む所（[`upstream`]）と、読んだ用語集と用語の控え（[`shelf`]）。頁は、まだこれを使わない。
+//!
+//! disk には何も書かない（読んだ答えを memory に控えるだけ）。鍵も token も持たない。
 pub mod config;
 mod errors;
 mod guard;
+pub mod shelf;
+pub mod upstream;
 mod web;
 
 use std::time::Duration;

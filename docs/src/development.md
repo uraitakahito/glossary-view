@@ -1,6 +1,6 @@
 # 開発
 
-今は骨の段で、在るのは server（アクセス制御・`/healthz`・代わりの画面）と、製品の名と版だけ。glossary-server を読む所・その定義と呼ぶ側の crate・WebAssembly（wasm）にする画面・ブラウザの試験は、これから足す（足した段で、道具と手順をこの頁に書く）。
+今は読みの段で、在るのは server（アクセス制御・`/healthz`・代わりの画面・glossary-server の読みと控え）と、glossary-server の定義から作った呼ぶ側の crate と、芯（製品の名と版・用語集と用語の控えの型・用語の結びを拾う計算）。一覧と用語の頁・WebAssembly（wasm）にする絵・ブラウザの試験は、これから足す（足した段で、道具と手順をこの頁に書く）。
 
 ## 道具
 
@@ -22,7 +22,9 @@ CI と image の build が使う道具は、release の binary を版と checksu
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
+cargo test --locked              # 呼ぶ先は、試験の中の偽の glossary-server（crates/server/tests/common/glossary_server.rs。作り物の用語）
+cargo test --locked -p glossary_server_client   # 定義の例から作った、呼ぶ側の crate の試験（既定の命令の外）
+ci/gen.sh --check                # 取った定義が digest と合い、定義（model/）から作り直した crate が入れてある物と同じか（下の「呼ぶ先の定義」）
 ci/check-wording.sh              # repo の字に、1 台の環境や人の手元を指す言い方と、コンピューターを指す「機械」と、ほかの道具の名が無いか
 ci/test-check-wording.sh         # 上の見張りが、悪い例を当てるか
 ci/test-docs-only.sh             # PR が文書だけを変えたかの判じ（ci/docs-only.sh。CI の job changes が使う）の試験
@@ -43,9 +45,11 @@ shellcheck ci/*.sh               # ci/ の script の書き方
 
 | 所 | 中身 |
 |---|---|
-| `crates/server/` | server（package `glossary-view`・binary `glossary-view-server`）。`src/main.rs` 起こす所（設定を読む・待ち受ける・起きた時の記録の行・止める合図）・`src/config.rs` 設定・`src/guard.rs` アクセス制御（時間切れ・本文の上限も）・`src/errors.rs` 断る答えの形と字・`src/lib.rs` パス（`/healthz` と、層の重ね方）と CSP・時間切れ・本文の上限の値・`src/web.rs` 代わりの画面を配るパス（`/`・`/app.css`・`/favicon.svg`）・`tests/` server の試験（アクセス制御・`/healthz`・画面の file） |
+| `crates/server/` | server（package `glossary-view`・binary `glossary-view-server`）。`src/main.rs` 起こす所（設定を読む・待ち受ける・起きた時の記録の行・止める合図）・`src/config.rs` 設定（待ち受ける所と、聞く先）・`src/guard.rs` アクセス制御（時間切れ・本文の上限も）・`src/errors.rs` 断る答えの形と字・`src/lib.rs` パス（`/healthz` と、層の重ね方）と CSP・時間切れ・本文の上限の値・`src/web.rs` 代わりの画面を配るパス（`/`・`/app.css`・`/favicon.svg`）・`src/upstream.rs` 呼ぶ先を呼ぶ決まり（`Host` の付け替え・待つ長さ・聞けなかった訳）・`src/upstream/glossary_server.rs` 読む操作と、答えを芯の型に写す所・`src/shelf.rs` 読んだ用語集と用語の控え（使う長さ・読み直せない時）・`tests/` server の試験（アクセス制御・`/healthz`・画面の file・読みと控え。`tests/common/glossary_server.rs` は偽の glossary-server） |
 | `crates/server/web-src/` | 代わりの画面の file（入口の `index.html`・style の `app.css`・tab の印の `favicon.svg`）。server が binary に埋め込む。inline の script・`<style>`・`style` 属性は書かない（CSP が断る） |
-| `crates/core/` | 芯（package `glossary-view-core`）。今は、製品の名（`NAME`）と版（`VERSION`）だけ。HTTP・時計・file には触れない物だけを置く。server が使う（これから足す画面も使う） |
+| `crates/core/` | 芯（package `glossary-view-core`）。製品の名（`NAME`）と版（`VERSION`）・用語集と用語の控えの型と、用語どうしの結び（`src/catalog.rs`）・用語の説明の link から、指す用語の名を拾う計算（`src/links.rs`）。HTTP・時計・file には触れない物だけを置く。server が使う（これから足す絵も使う） |
+| `crates/glossary-server-client/` | glossary-server を呼ぶ側の crate（package `glossary_server_client`）。`model/` の定義から `ci/gen.sh` が作った物で、**手で直さない**。server が使う |
+| `model/` | 呼ぶ先の定義（Smithy）。`glossary-server/` は、glossary-server の release の tag の `model/model/` から取った物（`ci/gen.sh` が digest で固める）、`smithy-build.json` は呼ぶ側の crate だけを作る設定、`smithy-lock.json` は生成器とその依存の jar の一覧（`ci/gen.sh --lock` が書く）。`build/` は `ci/gen.sh` が作る時の作業の folder（git には入れない） |
 | `ci/` | CI と手元で流す script（下の表） |
 | `licenses/` | image の `/licenses` に写す、手で書いた許しの文（static に入る musl libc の `musl-COPYRIGHT` と、LICENSE の file も authors も持たない crate の著作権の行の `third-party-holders.txt`） |
 | `about.toml`・`about.hbs` | 第三者の crate の許しの文の一覧を作る cargo-about の設定と形 |
@@ -60,6 +64,8 @@ shellcheck ci/*.sh               # ci/ の script の書き方
 | file | 中身 |
 |---|---|
 | `check-wording.sh`・`test-check-wording.sh` | 字の見張りと、その試験 |
+| `gen.sh` | 定義を呼ぶ先の tag から取り直し（digest で見る）、呼ぶ側の crate（`crates/glossary-server-client/`）を作り直す。`--check` は取りに行かずに、入れてある定義を digest で見て、作り直した crate を入れてある物と比べる。`--lock` は `model/smithy-lock.json` を作り直す |
+| `upstream.env` | 定義を取った glossary-server の版（`GLOSSARY_SERVER_VERSION`。tag は `v<版>`）。`gen.sh` が読む |
 | `docs-build.sh`・`test-docs-build.sh` | この本を `mdbook build docs` で作り、ERROR・WARN の行が出たら落とす（mdbook は `\{{#include …}}` の先が無くても exit 0 で終わる。SUMMARY.md の章の file が無い時は、`book.toml` の `create-missing = false` で mdbook が落ちる）と、その試験 |
 | `docs-only.sh`・`test-docs-only.sh` | PR が文書（`README.md` と `docs/` の下）だけを変えたかの判じと、その試験 |
 | `pull-image.sh`・`test-pull-image.sh` | `Containerfile` の元の image と、release で置いた image を、digest で取る（取り損ねたら、取りだけをやり直す。元の image は、ECR Public が断ったら予備から取る）と、その試験 |
@@ -75,9 +81,36 @@ shellcheck ci/*.sh               # ci/ の script の書き方
 | job | 中身 |
 |---|---|
 | `changes` | PR が文書だけを変えたかを判じる。文書だけなら、`image`・`advisories` を飛ばす |
-| `test` | fmt・clippy・`cargo test --locked`・字の見張り・ci の script の試験 |
+| `test` | fmt・clippy・`cargo test --locked`・呼ぶ側の crate の試験（`cargo test --locked -p glossary_server_client`）・字の見張り・ci の script の試験 |
+| `model` | 取った定義が digest と合い、定義から作り直した crate が入れてある物と同じか（`ci/gen.sh --check`）。Smithy の CLI の zip と生成器の jar は cache に置き、戻した物も毎回 digest と sha1 で見る |
 | `image` | arm64 の runner で `Containerfile` から image を作り、`ci/check-image.sh` と `ci/smoke-image.sh` で見る。元の image は `ci/pull-image.sh` で先に取る（ECR Public から。断られたら予備の `mirror.gcr.io` から。Docker Hub からは取らない） |
 | `advisories` | cargo-deny で、依存の弱点と license を見る（PR ごとと、週に 1 度） |
+
+## 呼ぶ先の定義
+
+glossary-view は自分の定義を持たず、glossary-server の定義（Smithy）から作った呼ぶ側の crate で読む（呼ぶのは server だけ。ブラウザは glossary-server に聞かない）。
+
+- 定義（`model/glossary-server/`）は、glossary-server の release の tag（版は `ci/upstream.env`。今は `0.2.0`）の `model/model/` の file（`glossary-server.smithy`）を、1 byte も変えずに取った物。file ごとの digest は `ci/gen.sh` の `PINS` に固めてあり、`ci/gen.sh --check` は取りに行かずに、入れてある file を digest で見る。固めた file のほかの物が folder に在っても落ちる。
+- 生成した crate（`crates/glossary-server-client/`）は repo に入れ、**手で直さない**。workspace の member だが、既定の命令（`default-members`）の外で、clippy は掛けない（server の crate が引くと `cargo clippy` も見るので、`ci/gen.sh` が `lib.rs` の頭に `#![allow(clippy::all)]` を足す）。fmt は `ci/gen.sh` が `rust-toolchain.toml` の rustfmt で整えた物を、`cargo fmt --all --check` が見る。試験（定義の例から作った物）は、`cargo test --locked -p glossary_server_client` と名指して流す。
+- `ci/gen.sh` は、作った crate の `Cargo.toml` の既定の features から TLS の client（`rustls`・`default-https-client`）を外し、`publish = false` を足す（呼ぶのは `http://` だけ。HTTP の client は server が渡す）。
+- 生成器の版は `model/smithy-build.json`（Maven の物）と `ci/gen.sh`（Smithy の CLI の `SMITHY_VERSION` と digest）に書く（Smithy の CLI は版と digest を固めて取る・Maven の物は公開から 2 日たった物だけ・jar は `model/smithy-lock.json` の一覧と sha1 で取る）。Smithy の CLI の版は、`model/smithy-build.json` の trait の package の版と同じにする。`ci/gen.sh` が要る物: `curl`（8.1 から）・`unzip`・`jq`・`shasum` か（`sha256sum` と `sha1sum`）・`rustfmt`。Java は要らない（Smithy の CLI が同梱する）。
+- 定義の注には、呼ぶ先の文書の字が入るので、`model/glossary-server/` と、作った crate は、字の見張り（`ci/check-wording.sh`）の外に置く。
+- server が呼ぶのは、読む操作 2 つだけ（`ListGlossaries`・`ListTerms`。次のページが無くなるまで読む）。token は送らない（この 2 つは、認証が要らない）。生成した client は、答えに無い要る欄を空の字・1970-01-01・0 で埋めるので、server が名の形・時刻・数を確かめ、合わなければ読めない答えとする（`crates/server/src/upstream/glossary_server.rs`）。
+
+### 呼ぶ先の版を上げる時
+
+1. `ci/upstream.env` の `GLOSSARY_SERVER_VERSION` を替える。
+2. その tag の `model/model/` の file の sha256 を取り、`ci/gen.sh` の `PINS` の digest を替える（file が増えた・減った時は、行も合わせる）。
+3. `ci/gen.sh` を流す（tag から定義を取り直し、digest を見て、crate を作り直す）。取った定義と作り直した crate を、同じ commit に入れる。
+4. `model/smithy-build.json` の Maven の依存か取り先を変えた時（呼ぶ先の生成器の版に合わせる時など）は、`ci/gen.sh --lock` で `model/smithy-lock.json` を作り直し、一緒に commit する。
+5. `cargo test --locked` と `cargo test --locked -p glossary_server_client` と `ci/gen.sh --check` を流し、PR を出す。答えの形が変わっていれば、芯の型（`crates/core/src/catalog.rs`）・写す所・偽の glossary-server も同じ PR で直す。
+
+## 用語の結び
+
+用語どうしの結びは、glossary-server の欄には無い。用語の説明（Markdown）の中の link から拾う（`crates/core/src/links.rs`）。
+
+- 拾うのは inline の link（`[字](行き先)`）だけ。行き先が、用語の頁（`/glossary/<用語集の名>.<用語の名>`）か、本の用語集の頁（`…/<用語集の名>/glossary.html#<用語の名>`・`…/<用語集の名>/glossary/#<用語の名>`）の形なら、その用語への結びと読む。origin（`http://…`・`https://…`）は、在っても無くてもよい。
+- 結びには向きが在る（説明に link を書いた用語 → 指された用語）。自分を指す link と、読んだ用語の中に無い用語を指す link は結ばない。同じ 2 つの用語の間は、向きごとに 1 本。
 
 release の tag（`v*`）では `release.yml` が image を置き、release を作る（手順は [release を出す](release.md)）。
 
