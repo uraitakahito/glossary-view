@@ -1,6 +1,6 @@
 //! 流れの見方が読むパス: `GET /api/flow`。偽の呼ぶ先（作り物の用語）に向ける。
-//! - `/api/catalog` と同じ答えに、版の上がり（`steps`）と承認待ちの提案（`pending`）を足す。
-//! - 版の履歴は、用語の版が変わった時だけ読み直す。読めない時は、読めた所までと訳（`stale`）を返す。
+//! - `/api/catalog` と同じ答えに、バージョンの上がり（`steps`）と承認待ちの提案（`pending`）を足す。
+//! - バージョンの履歴は、用語のバージョンが変わった時だけ読み直す。読めない時は、読めた所までと訳（`stale`）を返す。
 mod common;
 
 use std::time::Duration;
@@ -20,7 +20,7 @@ async fn sample() -> Fake {
         ],
     )
     .await;
-    // alpha は 2 つの版（新しい順に答える）。ほかは、今の版 1 つ。
+    // alpha は 2 つのバージョン（新しい順に答える）。ほかは、今のバージョン 1 つ。
     fake.set_revisions(vec![
         revision("first.alpha", "0.1", "2026-12-26T00:00:00Z", "proposal"),
         revision("first.alpha", "0.0", "2026-12-20T00:00:00Z", "import"),
@@ -73,7 +73,7 @@ const DAY: i64 = 86_400_000;
 const BASE: i64 = 1_798_243_200_000;
 
 #[tokio::test]
-async fn 版の上がりを用語ごとに古い順で_承認待ちの提案を出した順で返す() {
+async fn バージョンの上がりを用語ごとに古い順で_承認待ちの提案を出した順で返す() {
     let fake = sample().await;
     let sheet = read(&app_reading(&fake.api)).await;
     assert_eq!(sheet.terms.len(), 3);
@@ -112,7 +112,7 @@ async fn 版の上がりを用語ごとに古い順で_承認待ちの提案を�
 }
 
 #[tokio::test]
-async fn 版の履歴は_用語の版が変わった時だけ読み直す() {
+async fn バージョンの履歴は_用語のバージョンが変わった時だけ読み直す() {
     let fake = sample().await;
     let app = glossary_view::app_with(glossary_view::Config {
         upstream: fake.api.clone(),
@@ -126,7 +126,7 @@ async fn 版の履歴は_用語の版が変わった時だけ読み直す() {
     tokio::time::sleep(Duration::from_millis(80)).await;
     read(&app).await;
     assert_eq!(fake.asked(), 7 + 4);
-    // 用語 1 つの版が上がると、その用語の履歴だけを読み直す。
+    // 用語 1 つのバージョンが上がると、その用語の履歴だけを読み直す。
     let mut newer = term("second.beta", "別の用語集の用語。");
     newer["version"] = "0.2".into();
     newer["updatedAt"] = "2026-12-30T00:00:00Z".into();
@@ -194,7 +194,7 @@ async fn 答えない呼ぶ先でも_守りの層の時間切れより前に_前
 }
 
 #[tokio::test]
-async fn 履歴を読めない時は_今の版だけを出し_訳を添える() {
+async fn 履歴を読めない時は_今のバージョンだけを出し_訳を添える() {
     let fake = sample().await;
     let app = app_reading(&fake.api);
     // 用語の控えを先に読ませ（/api/catalog）、その後に呼ぶ先を誤りにする。
@@ -212,7 +212,7 @@ async fn 履歴を読めない時は_今の版だけを出し_訳を添える() 
             status: Some(500),
         })
     );
-    // 用語ごとに、今の版 1 つ（でき方は分からない）。
+    // 用語ごとに、今のバージョン 1 つ（でき方は分からない）。
     assert_eq!(sheet.steps.len(), 3);
     assert!(
         sheet

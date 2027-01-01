@@ -1,4 +1,4 @@
-//! canvas の横に置く HTML（wasm の時だけ）: 上の帯（名と版・一覧への link・見方の tab）・読みの字・絵を描けない時の訳・
+//! canvas の横に置く HTML（wasm の時だけ）: 上の帯（名とバージョン・一覧への link・見方の tab）・読みの字・絵を描けない時の訳・
 //! 横の一覧（頭に、選んだ用語の説明と結び）・絵の上の名（星・区画・島の名）。
 //! 字は全て HTML の字（`textContent`。HTML として読ませない）なので、選べて、ブラウザの検索で引ける。
 //! 見た目は `app.css` に書き、ここは要素と class と `data-` の欄だけを置く（style の属性は書かない。星の名の場所だけは、
@@ -198,7 +198,7 @@ impl Page {
         Ok(())
     }
 
-    /// 流れの点の見方と、数（版・承認待ちの提案）。
+    /// 流れの点の見方と、数（バージョン・承認待ちの提案）。
     fn flow_legend(&self, screen: &Screen, steps: usize, pending: usize) -> Result<(), JsValue> {
         let lang = screen.lang;
         let legend = self.add(&self.list, "p", "legend", "")?;
@@ -283,7 +283,7 @@ impl Page {
             t(lang, "detail-pointed-by"),
             &detail.pointed_by,
         )?;
-        // 流れ: この用語への承認待ちの提案と、版の履歴（新しい順）。
+        // 流れ: この用語への承認待ちの提案と、バージョンの履歴（新しい順）。
         if !detail.waiting.is_empty() {
             self.add(&section, "h3", "", t(lang, "detail-waiting"))?;
             let list = self.add(&section, "ul", "waiting", "")?;

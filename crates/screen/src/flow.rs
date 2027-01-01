@@ -1,4 +1,4 @@
-//! 流れの割り付け: 横を時間にして、版の上がりと承認待ちの提案を置く。ブラウザには触れない（native で試験する）。
+//! 流れの割り付け: 横を時間にして、バージョンの上がりと承認待ちの提案を置く。ブラウザには触れない（native で試験する）。
 //!
 //! - 用語集 1 つが帯 1 本（用語か、承認待ちの提案の在る用語集だけ。名の順に上から）。帯の中に、用語 1 つが行 1 本（名の順に上から）。
 //!   今の用語に無い用語への提案（新しく作る提案）と、用語集への提案は、帯のいちばん下の行に置く。
@@ -7,7 +7,7 @@
 //! - 点どうしの横の間は、時刻の差に合わせる。ただし、点が重ならないように、隣の点との間を [`MIN_GAP`] より狭くしない
 //!   （その分、空いた時間を詰める。[`spread`]）。同じ時刻（秒まで同じ）の点は、行の順（上から）に右へずらして並べ、
 //!   その下に「この幅は同じ時刻」の線（[`Span`]）を引く。目盛りは、時刻ごとに 1 つ（字が重なる所と、字が前と同じ所は間引く）。
-//! - 点は、版 1 つ（[`Mark::Step`]）か、承認待ちの提案 1 つ（[`Mark::Pending`]）。
+//! - 点は、バージョン 1 つ（[`Mark::Step`]）か、承認待ちの提案 1 つ（[`Mark::Pending`]）。
 //! - 行の高さは [`ROW`] より低くしない。帯が枠の高さに入りきらなければ、割り付けは枠より縦に長くなり（[`Plan::tall`]）、
 //!   画面が縦に送る。送った分だけ上へずらして、枠に入る所だけを残すのが [`Plan::scrolled`]。時刻の目盛りは、送っても枠の下の端に在る。
 use glossary_view_core::sheet::Sheet;
@@ -53,7 +53,7 @@ pub enum Grain {
 /// 点の種類。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
-    /// 版 1 つ（答えの `steps` の中の番号）。
+    /// バージョン 1 つ（答えの `steps` の中の番号）。
     Step(usize),
     /// 承認待ちの提案 1 つ（答えの `pending` の中の番号）。
     Pending(usize),
@@ -104,7 +104,7 @@ pub struct Plan {
     pub lanes: Vec<Lane>,
     /// 用語の行の線（用語の並びの順）。
     pub trails: Vec<Trail>,
-    /// 点（版を先に、答えの並びの順。承認待ちの提案を後に）。
+    /// 点（バージョンを先に、答えの並びの順。承認待ちの提案を後に）。
     pub dots: Vec<Dot>,
     /// 目盛り（左から）。時刻が 1 つも無ければ空。
     pub ticks: Vec<Tick>,
@@ -189,7 +189,7 @@ pub fn spread(times: &[i64], width: f32, floor: f32) -> Vec<f32> {
     out
 }
 
-/// 帯・版・承認待ちの提案の数。canvas の大きさに依らない。
+/// 帯・バージョン・承認待ちの提案の数。canvas の大きさに依らない。
 pub fn counts(sheet: &Sheet) -> (usize, usize, usize) {
     (rows(sheet).len(), sheet.steps.len(), sheet.pending.len())
 }
@@ -271,7 +271,7 @@ impl Plan {
         }
         plan.tall = height.max(y - GAP + MARGIN + AXIS);
         let glossary_of = |term: usize| sheet.terms[term].glossary as usize;
-        // 点: 版。
+        // 点: バージョン。
         for (n, step) in sheet.steps.iter().enumerate() {
             let term = step.term as usize;
             if term >= sheet.terms.len() {
@@ -523,8 +523,8 @@ pub(crate) mod tests {
     pub(crate) const BASE: i64 = 1_798_243_200_000;
     pub(crate) const DAY: i64 = 86_400_000;
 
-    /// 作り物の答え（`state` の試験の物）に、版 4 つと、承認待ちの提案 2 つを足した物。
-    /// 用語 0 は版 2 つ（6 日前と今）、用語 1・2 は版 1 つ。提案は、用語 2 への直しと、新しい用語。
+    /// 作り物の答え（`state` の試験の物）に、バージョン 4 つと、承認待ちの提案 2 つを足した物。
+    /// 用語 0 はバージョン 2 つ（6 日前と今）、用語 1・2 はバージョン 1 つ。提案は、用語 2 への直しと、新しい用語。
     pub(crate) fn flowing() -> Sheet {
         let step = |term: u32, version: &str, at: i64| Step {
             term,
@@ -559,7 +559,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn 帯は用語の在る用語集だけで_点は版と提案の数だけ在る() {
+    fn 帯は用語の在る用語集だけで_点はバージョンと提案の数だけ在る() {
         let sheet = flowing();
         assert_eq!(counts(&sheet), (1, 4, 2));
         let plan = Plan::of(&sheet, 800.0, 600.0);
@@ -584,13 +584,13 @@ pub(crate) mod tests {
     fn 横は時間の順で_古い物が左_新しい物が右() {
         let plan = Plan::of(&flowing(), 800.0, 600.0);
         let x = |mark: Mark| plan.dots.iter().find(|d| d.mark == mark).unwrap().x;
-        // いちばん古い版が左の端、いちばん新しい提案が右の端。
+        // いちばん古いバージョンが左の端、いちばん新しい提案が右の端。
         assert!(near(x(Mark::Step(0)), MARGIN + PAD));
         assert!(near(x(Mark::Pending(1)), 800.0 - MARGIN - PAD));
         assert!(x(Mark::Step(0)) < x(Mark::Step(1)));
         assert!(x(Mark::Step(3)) < x(Mark::Pending(0)));
         assert!(x(Mark::Pending(0)) < x(Mark::Pending(1)));
-        // 同じ時刻の版 3 つは、重ねずに、行の順（上から）に右へずらす。
+        // 同じ時刻のバージョン 3 つは、重ねずに、行の順（上から）に右へずらす。
         assert!(near(x(Mark::Step(2)) - x(Mark::Step(1)), MIN_GAP));
         assert!(near(x(Mark::Step(3)) - x(Mark::Step(2)), MIN_GAP));
         // その下に「この幅は同じ時刻」の線が 1 本（初めの点から終わりの点まで）。
@@ -670,7 +670,7 @@ pub(crate) mod tests {
     fn 秒まで同じ時刻は_同じ時刻として並べる() {
         let mut sheet = flowing();
         sheet.pending.clear();
-        // 用語 0・1・2 の版が、同じ秒の中で、行の順と逆の順に上がった。
+        // 用語 0・1・2 のバージョンが、同じ秒の中で、行の順と逆の順に上がった。
         sheet.steps[1].at = BASE + 900;
         sheet.steps[2].at = BASE + 500;
         sheet.steps[3].at = BASE + 100;
@@ -685,7 +685,7 @@ pub(crate) mod tests {
     fn 用語は行を持ち_用語の無い提案は帯のいちばん下の行に置く() {
         let plan = Plan::of(&flowing(), 800.0, 600.0);
         let y = |mark: Mark| plan.dots.iter().find(|d| d.mark == mark).unwrap().y;
-        // 同じ用語の版は同じ行。用語は、並びの順に上から。
+        // 同じ用語のバージョンは同じ行。用語は、並びの順に上から。
         assert_eq!(y(Mark::Step(0)), y(Mark::Step(1)));
         assert!(y(Mark::Step(1)) < y(Mark::Step(2)));
         assert!(y(Mark::Step(2)) < y(Mark::Step(3)));
@@ -825,7 +825,7 @@ pub(crate) mod tests {
         let plan = Plan::of(&flowing(), 10.0, 10.0);
         assert_eq!(plan.dots.len(), 6);
         assert!(plan.dots.iter().all(|d| d.x.is_finite() && d.y.is_finite()));
-        // 用語の在る答えに、答えに無い番号の版が混じっても、捨てる。
+        // 用語の在る答えに、答えに無い番号のバージョンが混じっても、捨てる。
         let mut sheet = flowing();
         sheet.steps[0].term = 99;
         assert_eq!(Plan::of(&sheet, 800.0, 600.0).dots.len(), 5);

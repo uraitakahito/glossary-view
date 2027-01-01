@@ -6,12 +6,12 @@
 
 | 道 | 中身 |
 |---|---|
-| `GET /healthz` | glossary-view 自身が生きているか（版・今の時刻・埋め込んだ絵の画面の種類）。glossary-server には聞かない |
+| `GET /healthz` | glossary-view 自身が生きているか（バージョン・今の時刻・埋め込んだ絵の画面の種類）。glossary-server には聞かない |
 | `GET /` | 一覧の頁（HTML。[画面](screen.md)）。`?q=<字>` が在れば、探した結果 |
 | `GET /glossary/<項>` | 用語 1 つの頁（HTML）。`<項>` は `<用語集の名>.<用語の名>` |
 | `GET /stars`・`GET /map`・`GET /flow` | 絵の画面の入口（HTML。星図・地図・流れ。同じ HTML で、見方は画面が path から決める） |
 | `GET /api/catalog` | 絵の画面が読む JSON（用語集・用語・結び） |
-| `GET /api/flow` | 流れが読む JSON（上の答えに、版の上がりと承認待ちの提案を足した物） |
+| `GET /api/flow` | 流れが読む JSON（上の答えに、バージョンの上がりと承認待ちの提案を足した物） |
 | `GET /app.css` | 頁と絵の画面の style |
 | `GET /favicon.svg` | tab の印 |
 | `GET /boot.js`・`/screen.js`・`/screen_bg.wasm` | 絵の画面を起こす script と、WebAssembly |
@@ -28,7 +28,7 @@
 {"now":"2027-01-01T00:00:00Z","status":"ok","version":"0.1.0","web":"built"}
 ```
 
-- 欄は 4 つだけ。`status` はいつも `ok`、`version` は起きている版、`now` は答えた時刻（UTC。RFC 3339）、`web` は埋め込んだ絵の画面が build した物（`built`）か、代わりの物（`placeholder`。画面を作らずに server を build した時）か。release の image は、いつも `built`。
+- 欄は 4 つだけ。`status` はいつも `ok`、`version` は起きているバージョン、`now` は答えた時刻（UTC。RFC 3339）、`web` は埋め込んだ絵の画面が build した物（`built`）か、代わりの物（`placeholder`。画面を作らずに server を build した時）か。release の image は、いつも `built`。
 - 型は `application/json`。
 - 見るのは glossary-view 自身だけ。glossary-server が止まっていても `ok` を返す。
 
@@ -76,7 +76,7 @@ server が、控え（glossary-server から読んだ全ての用語集と用語
 
 - `glossaries` は名の順、`terms` は `fqn`（`<用語集の名>.<用語の名>`）の順。`terms[].glossary` は、`glossaries` の中の番号（0 から）。
 - `terms[].excerpt` は、説明の初めの段落の字（飾りと link を外した字。160 字まで。越えたら `…`）。全文は、用語の頁で読む。
-- `terms[].length` は、説明の全文の字の数。`terms[].updatedAt` は、今の版になった時刻（UNIX のミリ秒）。地図が、区画の広さと色に使う。
+- `terms[].length` は、説明の全文の字の数。`terms[].updatedAt` は、今のバージョンになった時刻（UNIX のミリ秒）。地図が、区画の広さと色に使う。
 - `links` は、説明の中の link から拾った結び（[開発](development.md) の「用語の結び」）。`[指す用語, 指される用語]` で、どちらも `terms` の中の番号。
 - `stale` は、glossary-server を読み直せず、前の控えを返した時だけ入る。読めなかった訳で、`{"trouble": "<種類>", "status": <数か null>}`。`trouble` は `unreachable`（つながらない）・`slow`（時間の内に答えない）・`returned`（誤りを返した。`status` に HTTP の状態）・`unreadable`（答えを読めない）。
 - 控えが 1 度も読めていない時は 503 で、本文は上の訳だけ（`{"trouble": …, "status": …}`）。
@@ -97,9 +97,9 @@ server が、控え（glossary-server から読んだ全ての用語集と用語
 }
 ```
 
-- `steps` は、版の上がり。用語ごとに古い順で、用語は `terms` の順。`term` は `terms` の中の番号、`version` は版、`at` はその版になった時刻（UNIX のミリ秒）、`source` はでき方（glossary-server の字のまま。`import`・`proposal`）、`deleted` は消した時の版か。どの用語にも、版が 1 つは在る。
+- `steps` は、バージョンの上がり。用語ごとに古い順で、用語は `terms` の順。`term` は `terms` の中の番号、`version` はバージョン、`at` はそのバージョンになった時刻（UNIX のミリ秒）、`source` はでき方（glossary-server の字のまま。`import`・`proposal`）、`deleted` は消した時のバージョンか。どの用語にも、バージョンが 1 つは在る。
 - `pending` は、承認待ちの提案（出した時刻の順）。`glossary` は `glossaries` の中の番号、`term` は `terms` の中の番号（今の用語に無い用語への提案と、用語集への提案では `null`）、`kind` は提案の種類（glossary-server の字のまま。`term_create`・`term_update` など）、`at` は出した時刻。提案した人・訳・中身は出さない。
-- 版の履歴は、用語ごとに glossary-server から読み、用語の版が上がった時だけ読み直す。承認待ちの提案は 10 秒だけ控える。1 度の答えで glossary-server を読むのは、問い合わせが来た時から数えて 4 秒まで（用語集と用語の控えの読み直しも入れる）。読み切れない・読めない時は、読めた所までを返し、`stale` に訳を入れる（続きは、次の答えで読む）。履歴をまだ読めていない用語は、今の版 1 つだけ（`source` は空の字）。
+- バージョンの履歴は、用語ごとに glossary-server から読み、用語のバージョンが上がった時だけ読み直す。承認待ちの提案は 10 秒だけ控える。1 度の答えで glossary-server を読むのは、問い合わせが来た時から数えて 4 秒まで（用語集と用語の控えの読み直しも入れる）。読み切れない・読めない時は、読めた所までを返し、`stale` に訳を入れる（続きは、次の答えで読む）。履歴をまだ読めていない用語は、今のバージョン 1 つだけ（`source` は空の字）。
 - 用語集と用語の控えが 1 度も読めていない時の 503・型・`Cache-Control` は、`/api/catalog` と同じ。
 
 ## 配る file

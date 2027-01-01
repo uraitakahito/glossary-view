@@ -2,10 +2,10 @@
 // （model/glossary-server/）の restJson1 の形で、glossary-view が読む操作だけに答える（ほかのパスは 404、GET でなければ 405）:
 //   GET /healthz                       ok
 //   GET /api/glossaries                用語集 3 つ（1 つは用語が無い）
-//   GET /api/glossaries/<名>/terms     その用語集の用語（合わせて 8 つ。説明の中の link で、7 本の結び。今の版になった時刻は、
+//   GET /api/glossaries/<名>/terms     その用語集の用語（合わせて 8 つ。説明の中の link で、7 本の結び。今のバージョンになった時刻は、
 //                                      「なべ」がいちばん古く、「垣根」がいちばん新しい）
 //   GET /api/glossaries/<名>/terms/<名>/revisions
-//                                      その用語の版の履歴（新しい順。「垣根」だけ版が 2 つ、ほかは 1 つ。合わせて 9 つ）
+//                                      その用語のバージョンの履歴（新しい順。「垣根」だけバージョンが 2 つ、ほかは 1 つ。合わせて 9 つ）
 //   GET /api/proposals                 提案 3 つ（承認待ち 2 つ: 「やかん」の直しと、新しい用語。承認済み 1 つ）。引数 status で絞る
 // 一覧は、引数 maxResults と nextToken（次の物の番号の字）で 1 ページずつ返す。
 // 本物と同じく、Host が 127.0.0.1・localhost（port は問わない）でない要求は 403 で断る。
@@ -40,7 +40,7 @@ const TERMS = [
   term('example-garden.fence', '垣根', '庭を囲う物。ほかの用語への link は無い。', [], '2026-12-30T00:00:00Z', '0.2'),
 ];
 
-/** 用語の版の履歴（新しい順）。今の版と、「垣根」だけは、その前の版。 */
+/** 用語のバージョンの履歴（新しい順）。今のバージョンと、「垣根」だけは、その前のバージョン。 */
 function revisions(now) {
   const { updatedAt, ...fields } = now;
   const all = [{ ...fields, deleted: false, source: now.version === '0.1' ? 'import' : 'proposal', createdAt: updatedAt }];

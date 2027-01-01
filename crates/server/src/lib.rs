@@ -6,7 +6,7 @@
 //! - glossary-server を読む所（[`upstream`]）と、読んだ用語集と用語の控え（[`shelf`]）。
 //! - 頁（`pages.rs`）: 一覧（`/`）と、用語 1 つの頁（`/glossary/<項>`）。server が HTML を組む（字は [`words`]、説明は [`markdown`]）。
 //! - 絵の画面が読むパス（`/api/catalog`。[`sheet`]。控えを、絵に要る欄だけの JSON にして返す）と、
-//!   それに版の上がりと承認待ちの提案を足すパス（`/api/flow`。[`history`]。流れの見方が読む）。
+//!   それにバージョンの上がりと承認待ちの提案を足すパス（`/api/flow`。[`history`]。流れの見方が読む）。
 //!
 //! disk には何も書かない（読んだ答えを memory に控えるだけ）。鍵も token も持たない。
 pub mod config;

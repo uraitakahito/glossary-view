@@ -195,7 +195,7 @@ async fn 用語の頁は_欄と説明と結びを出す() {
         "{html}"
     );
     assert!(html.contains("<dt>状態</dt><dd>Approved</dd>"), "{html}");
-    assert!(html.contains("<dt>版</dt><dd>0.1</dd>"), "{html}");
+    assert!(html.contains("<dt>バージョン</dt><dd>0.1</dd>"), "{html}");
     assert!(
         html.contains("<time datetime=\"2026-12-26T00:00:00Z\">2026-12-26T00:00:00Z</time>"),
         "{html}"

@@ -1,5 +1,5 @@
 # glossary-view の芯: server（crates/server）と画面が使う物を置く所。
-# 画面を持たず、async でもない。在るのは、名と版・用語集と用語の控えの型・説明の link から用語の結びを拾う計算。
+# 画面を持たず、async でもない。在るのは、名とバージョン・用語集と用語の控えの型・説明の link から用語の結びを拾う計算。
 # HTTP・時計・file には触れない。
 [package]
 name = "glossary-view-core"

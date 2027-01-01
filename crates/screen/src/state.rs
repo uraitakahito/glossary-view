@@ -71,7 +71,7 @@ impl View {
         }
     }
 
-    /// 読む道。流れだけは、版の上がりと承認待ちの提案を足した答えを読む。
+    /// 読む道。流れだけは、バージョンの上がりと承認待ちの提案を足した答えを読む。
     pub fn api(self) -> &'static str {
         match self {
             Self::Stars | Self::Map => API,
@@ -113,7 +113,7 @@ impl Failure {
 }
 
 /// server が書いた訳（用語集の正本を読めなかった訳）の字。知らない種類は、そのまま出す
-/// （開いたままの画面が、版の新しい server の字を受けることが在る）。
+/// （開いたままの画面が、バージョンの新しい server の字を受けることが在る）。
 pub fn refusal_words(lang: Lang, refusal: &Refusal) -> String {
     match refusal.trouble.as_str() {
         "unreachable" => t(lang, "upstream-unreachable").to_owned(),
