@@ -1,6 +1,6 @@
 # 画面が読む API
 
-今は絵の土台の段で、在る道は `/healthz`・一覧（`/`）・用語 1 つの頁（`/glossary/<項>`）・絵の画面の入口（`/stars`）・絵の画面が読む `/api/catalog`・頁と絵の画面が指す file・絵の画面と一緒に配る物の許しの文（`/licenses/<名>`）。頁は、server が glossary-server を読んで（[開発](development.md) の「呼ぶ先の定義」）、HTML を組んで返す。絵の画面は、ブラウザの中の WebAssembly が `/api/catalog` を読んで描く。
+今は星図の段で、在る道は `/healthz`・一覧（`/`）・用語 1 つの頁（`/glossary/<項>`）・絵の画面の入口（`/stars`）・絵の画面が読む `/api/catalog`・頁と絵の画面が指す file・絵の画面と一緒に配る物の許しの文（`/licenses/<名>`）。頁は、server が glossary-server を読んで（[開発](development.md) の「呼ぶ先の定義」）、HTML を組んで返す。絵の画面は、ブラウザの中の WebAssembly が `/api/catalog` を読んで描く。
 
 どの道も `GET`（と `HEAD`）だけで、アクセス制御の層（下の節）を通る。
 

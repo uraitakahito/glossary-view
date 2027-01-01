@@ -80,11 +80,12 @@ pub(crate) async fn term(
         .map_or(term.glossary.as_str(), |g| g.display_name.as_str());
     let _ = write!(
         body,
-        r##"<article><p class="crumb"><a href="/#{anchor}">{glossary}</a></p><h1>{title}</h1><p class="name"><code>{fqn}</code></p><dl class="facts"><dt>{l_status}</dt><dd>{status}</dd><dt>{l_version}</dt><dd>{version}</dd><dt>{l_updated}</dt><dd><time datetime="{updated}">{updated}</time></dd>"##,
+        r##"<article><p class="crumb"><a href="/#{anchor}">{glossary}</a></p><h1>{title}</h1><p class="name"><code>{fqn}</code> <a class="on-stars" href="/stars#{fqn}">{on_stars}</a></p><dl class="facts"><dt>{l_status}</dt><dd>{status}</dd><dt>{l_version}</dt><dd>{version}</dd><dt>{l_updated}</dt><dd><time datetime="{updated}">{updated}</time></dd>"##,
         anchor = escape(&term.glossary),
         glossary = escape(glossary_name),
         title = escape(&term.display_name),
         fqn = escape(&term.fqn),
+        on_stars = words.on_stars,
         l_status = words.status,
         status = escape(&term.status),
         l_version = words.version,

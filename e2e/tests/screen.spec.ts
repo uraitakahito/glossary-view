@@ -18,6 +18,8 @@ test('一覧の頁は script 無しで出て、用語の頁と、説明の中の
   await page.locator('main a[href="/glossary/example-kitchen.kettle"]').click();
   await expect(page).toHaveURL(/\/glossary\/example-kitchen\.kettle$/);
   await expect(page.locator('h1')).toHaveText('やかん');
+  // 用語の頁から、星図でその用語を選んで開ける。
+  await expect(page.locator('a.on-stars')).toHaveAttribute('href', '/stars#example-kitchen.kettle');
   // 説明の中の link は、同じ画面の用語の頁へ移る。
   await page.locator('main a[href="/glossary/example-kitchen.stove"]').first().click();
   await expect(page.locator('h1')).toHaveText('こんろ');
@@ -32,7 +34,7 @@ test('一覧の頁は script 無しで出て、用語の頁と、説明の中の
   expect(problems).toEqual([]);
 });
 
-test('星図は /api/catalog を読み、WebGL2 で描き、横の一覧に全ての用語を出す（console の誤りと CSP の違反は 0）', async ({ page, request }) => {
+test('星図は /api/catalog を読み、WebGL2 で星と線を描き、横の一覧に全ての用語を出す（console の誤りと CSP の違反は 0）', async ({ page, request }) => {
   const problems = collectProblems(page);
   const sheet = await (await request.get('/api/catalog')).json();
   expect([sheet.glossaries.length, sheet.terms.length, sheet.links.length]).toEqual([3, 8, 7]);
@@ -45,8 +47,15 @@ test('星図は /api/catalog を読み、WebGL2 で描き、横の一覧に全�
   await expect(body(page)).toHaveAttribute('data-glossaries', '3');
   await expect(body(page)).toHaveAttribute('data-terms', '8');
   await expect(body(page)).toHaveAttribute('data-links', '7');
-  // 絵: 用語 1 つが光 1 つ。
-  await expect(body(page)).toHaveAttribute('data-quads', '8');
+  // 絵: 用語 1 つが星 1 つ、結ばれた組が線 1 本（互いに指し合う「やかん」と「こんろ」は 1 本）。選んでいない。
+  await expect(body(page)).toHaveAttribute('data-stars', '8');
+  await expect(body(page)).toHaveAttribute('data-lines', '6');
+  await expect(body(page)).toHaveAttribute('data-quads', '14');
+  await expect(body(page)).toHaveAttribute('data-selected', '');
+  // 星の名: 選んでいない時は、指される星（名の順）。
+  await expect(page.locator('#labels .label')).toHaveText(['畝', 'じょうろ', 'やかん', 'なべ', 'こんろ']);
+  await expect(page.locator('#list .hint')).toContainText('星か、一覧の ◎ を押すと');
+  await expect(page.locator('#list .detail')).toHaveCount(0);
   await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
   await expect(page.locator('#no-canvas')).toBeHidden();
   await expect(page.locator('#note')).toBeHidden();
@@ -66,11 +75,79 @@ test('星図は /api/catalog を読み、WebGL2 で描き、横の一覧に全�
     width: canvas.width > 0 && canvas.height > 0,
     label: canvas.getAttribute('aria-label'),
   }));
-  expect(contexts).toEqual({ webgl2: true, width: true, label: expect.stringContaining('用語の絵') });
+  expect(contexts).toEqual({ webgl2: true, width: true, label: expect.stringContaining('星図') });
   // 一覧の行から、用語の頁へ。
   await page.locator(`${group('example-garden')} .row .name`).first().click();
   await expect(page).toHaveURL(/\/glossary\/example-garden\.bed$/);
   await expect(page.locator('h1')).toHaveText('畝');
+  expect(problems).toEqual([]);
+});
+
+test('用語を選ぶと、結ばれた星と線が光り、横に説明と結びが出る（選んだ用語は URL の # が持つ）', async ({ page }) => {
+  const problems = collectProblems(page);
+  // 用語を選んだ URL で開く。
+  await openReady(page, '/stars#example-kitchen.kettle');
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-kitchen.kettle');
+  // 選んだ星に光を 1 つ重ねる。
+  await expect(body(page)).toHaveAttribute('data-quads', '15');
+  const detail = page.locator('#list .detail');
+  await expect(detail).toHaveAttribute('data-detail', 'example-kitchen.kettle');
+  await expect(detail.locator('h2')).toHaveText('やかん');
+  await expect(detail.locator('.from')).toHaveText('見本の台所example-kitchen.kettle');
+  await expect(detail.locator('.excerpt')).toHaveText('湯を沸かす道具。こんろ に載せる。');
+  await expect(detail.locator('a.open')).toHaveAttribute('href', '/glossary/example-kitchen.kettle');
+  await expect(detail.locator('.points-to a')).toHaveText(['こんろ']);
+  await expect(detail.locator('.pointed-by a')).toHaveText(['じょうろ', 'こんろ']);
+  await expect(page.locator('#list .hint')).toHaveCount(0);
+  await expect(page.locator('#list .row[aria-current="true"] .name')).toHaveText(['やかん']);
+  // 星の名: 選んだ星と、結ばれた星。
+  await expect(page.locator('#labels .label')).toHaveText(['じょうろ', 'やかん', 'こんろ']);
+  await expect(page.locator('#labels .label.on')).toHaveText(['やかん']);
+  // 結ばれた用語の名を押すと、その用語を選ぶ。
+  await detail.locator('.points-to a').click();
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-kitchen.stove');
+  await expect(page).toHaveURL(/\/stars#example-kitchen\.stove$/);
+  await expect(detail.locator('.points-to a')).toHaveText(['やかん', 'なべ']);
+  // 一覧の ◎ で選ぶ（結びの無い用語）。
+  await page.locator(`${group('example-garden')} .row`).nth(1).locator('a.pick').click();
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-garden.fence');
+  await expect(detail.locator('h2')).toHaveText('垣根');
+  await expect(detail.locator('.empty')).toHaveText('結ばれた用語はありません。');
+  await expect(page.locator('#labels .label')).toHaveText(['垣根']);
+  // 星を押して選ぶ: 星は、名のすぐ上（名の真ん中の上）に在る。
+  const star = async (name: string) => {
+    const box = (await page.locator('#labels .label', { hasText: name }).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y - 8 };
+  };
+  const fence = await star('垣根');
+  await page.goBack();
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-kitchen.stove');
+  const kettle = await star('やかん');
+  await page.mouse.click(kettle.x, kettle.y);
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-kitchen.kettle');
+  await expect(detail.locator('h2')).toHaveText('やかん');
+  // 星の無い所を押すと、選ぶのをやめる。
+  await page.locator('canvas#screen').click({ position: { x: 3, y: 3 } });
+  await expect(body(page)).toHaveAttribute('data-selected', '');
+  await expect(body(page)).toHaveAttribute('data-quads', '14');
+  await expect(page.locator('#list .detail')).toHaveCount(0);
+  // pointer を星に載せると、名が出て、押せる印になる。
+  await expect(page.locator('#labels .label')).toHaveCount(5);
+  await page.mouse.move(fence.x, fence.y);
+  await expect(page.locator('#labels .label')).toHaveCount(6);
+  await expect(page.locator('#labels .label', { hasText: '垣根' })).toHaveCount(1);
+  await expect(page.locator('canvas#screen')).toHaveClass('point');
+  await page.mouse.move(fence.x, 2);
+  await expect(page.locator('#labels .label')).toHaveCount(5);
+  // 「選ぶのをやめる」でも、やめられる。
+  await page.mouse.click(kettle.x, kettle.y);
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-kitchen.kettle');
+  await detail.locator('a.clear').click();
+  await expect(body(page)).toHaveAttribute('data-selected', '');
+  // 答えに無い名の URL は、選んでいないと見る。
+  await openReady(page, '/stars#example-kitchen.none');
+  await expect(body(page)).toHaveAttribute('data-sheet', 'ready');
+  await expect(body(page)).toHaveAttribute('data-selected', '');
   expect(problems).toEqual([]);
 });
 
@@ -82,6 +159,7 @@ test('英語のブラウザでは、字が英語になる', async ({ browser }) 
   await expect(body(page)).toHaveAttribute('data-lang', 'en');
   await expect(page.locator('#band nav.views a')).toHaveText(['List', 'Star map']);
   await expect(page.locator('#licenses')).toHaveText('Third-party licenses');
+  await expect(page.locator('#list .hint')).toContainText('Click a star');
   expect(problems).toEqual([]);
   await context.close();
 });
@@ -100,11 +178,15 @@ test('WebGL2 を使えないブラウザでは、訳を出して一覧の頁へ�
   await expect(body(page)).toHaveAttribute('data-canvas', 'off');
   await expect(body(page)).toHaveAttribute('data-sheet', 'ready');
   await expect(body(page)).toHaveAttribute('data-quads', '0');
+  await expect(page.locator('#labels')).toBeHidden();
   await expect(page.locator('#no-canvas')).toBeVisible();
   await expect(page.locator('#no-canvas')).toContainText('WebGL2 を使えない');
   await expect(page.locator('canvas#screen')).toBeHidden();
-  // 横の一覧は、そのまま読める。
+  // 横の一覧は、そのまま読める。一覧の ◎ で選べば、説明と結びも出る。
   await expect(page.locator('#list .row')).toHaveCount(8);
+  await page.locator(`${group('example-kitchen')} .row`).nth(1).locator('a.pick').click();
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-kitchen.kettle');
+  await expect(page.locator('#list .detail h2')).toHaveText('やかん');
   await page.locator('#no-canvas a').click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('main a[href^="/glossary/"]')).toHaveCount(8);
@@ -114,7 +196,7 @@ test('WebGL2 を使えないブラウザでは、訳を出して一覧の頁へ�
 test('絵を描く所（GPU の context）を失ったら訳を出し、戻ったら描き直す', async ({ page }) => {
   const problems = collectProblems(page);
   await openReady(page, '/stars');
-  await expect(body(page)).toHaveAttribute('data-quads', '8');
+  await expect(body(page)).toHaveAttribute('data-quads', '14');
   // ブラウザが context を取り上げる代わり（WEBGL_lose_context）。
   await page.locator('canvas#screen').evaluate((canvas: HTMLCanvasElement) => {
     const lose = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
@@ -127,7 +209,7 @@ test('絵を描く所（GPU の context）を失ったら訳を出し、戻っ�
   await expect(page.locator('#list .row')).toHaveCount(8);
   await page.evaluate(() => (window as unknown as { lose: WEBGL_lose_context }).lose.restoreContext());
   await expect(body(page)).toHaveAttribute('data-canvas', 'on');
-  await expect(body(page)).toHaveAttribute('data-quads', '8');
+  await expect(body(page)).toHaveAttribute('data-quads', '14');
   await expect(page.locator('#no-canvas')).toBeHidden();
   expect(problems).toEqual([]);
 });

@@ -5,9 +5,11 @@
 //! - `/api/catalog` を、開いた時と 1 分ごとに、同じ源の fetch で読む（CSP の `connect-src 'self'`。待つのは 8 秒まで）。
 //! - WebGL2 を使えないブラウザでも起きる（絵の代わりに訳を出して一覧の頁へ導き、横の字の一覧は出す）。
 //! - 絵を描く所（GPU の context）を失ったら訳を出し、戻ったら描き手を作り直して描き直す。
+//! - 選んだ用語は、URL の `#<用語集の名>.<用語の名>` が持つ。開いた時と `hashchange` で読み、星を押した時は URL を替える
+//!   （一覧の ◎ と、結ばれた用語の名は、同じ `#…` への link）。pointer の下の星は、名を出して少し大きく描く。
 //! - 描き直す: HTML の字（`page.rs`）と、canvas の絵（`gl.rs`。窓の大きさが替わった時も）。絵は、変わった時だけ描く（動かし続けない）。
 //! - 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-lang`・`data-view`・`data-canvas`・`data-sheet`・
-//!   `data-glossaries`・`data-terms`・`data-links`・`data-quads`。ブラウザの試験が読む）。
+//!   `data-glossaries`・`data-terms`・`data-links`・`data-selected`・`data-stars`・`data-lines`・`data-quads`。ブラウザの試験が読む）。
 //!
 //! 聞き手（Closure）は、page の続く間ずっと要るので、`forget` で持ち続ける。
 use std::cell::RefCell;
@@ -17,11 +19,12 @@ use glossary_view_core::sheet::API;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{Event, HtmlCanvasElement};
+use web_sys::{Event, HtmlCanvasElement, MouseEvent};
 
 use crate::gl::Painter;
+use crate::list::labels;
 use crate::page::Page;
-use crate::paint::{base, floats};
+use crate::paint::{floats, stars};
 use crate::state::{Canvas, FETCH_TIMEOUT_MS, Failure, REFRESH_MS, Screen};
 use crate::words::Lang;
 
@@ -32,6 +35,8 @@ struct Shell {
     canvas: HtmlCanvasElement,
     /// 絵の描き手。WebGL2 を使えない時と、描く所を失っている間は無い（字の一覧だけを出す）。
     painter: Option<Painter>,
+    /// pointer の下の星。
+    hover: Option<usize>,
     /// 描いた四角の数。
     quads: usize,
 }
@@ -51,6 +56,7 @@ pub fn start() -> Result<(), JsValue> {
     // WebGL2 を使えなくても、画面は起こす（絵の代わりに訳を出し、字の一覧は出す）。
     let painter = new_painter(&canvas);
     let mut screen = Screen::new(lang, &path());
+    screen.select(&hash());
     if painter.is_none() {
         screen.canvas = Canvas::Off;
     }
@@ -59,6 +65,7 @@ pub fn start() -> Result<(), JsValue> {
         page: Page::find(doc.clone())?,
         canvas: canvas.clone(),
         painter,
+        hover: None,
         quads: 0,
     }));
     render(&shell);
@@ -82,6 +89,54 @@ pub fn start() -> Result<(), JsValue> {
     });
     window.add_event_listener_with_callback("resize", resize.as_ref().unchecked_ref())?;
     resize.forget();
+
+    // URL の `#` の後ろが替わった: その用語を選ぶ（空なら、選ぶのをやめる）。
+    let picked = Closure::<dyn FnMut()>::new({
+        let shell = shell.clone();
+        move || {
+            shell.borrow_mut().screen.select(&hash());
+            render(&shell);
+        }
+    });
+    window.add_event_listener_with_callback("hashchange", picked.as_ref().unchecked_ref())?;
+    picked.forget();
+
+    // 星を押した: URL の `#` の後ろを、その用語の名に替える（星の無い所なら、空に）。選ぶのは、上の `hashchange`。
+    let click = Closure::<dyn FnMut(MouseEvent)>::new({
+        let shell = shell.clone();
+        move |event: MouseEvent| {
+            let fqn = {
+                let shell = shell.borrow();
+                star_at(&shell, &event)
+                    .and_then(|n| Some(shell.screen.sheet()?.terms.get(n)?.fqn.clone()))
+                    .unwrap_or_default()
+            };
+            if let Some(window) = web_sys::window()
+                && let Err(error) = window.location().set_hash(&fqn)
+            {
+                web_sys::console::warn_2(&JsValue::from_str("URL を替えられない"), &error);
+            }
+        }
+    });
+    canvas.add_event_listener_with_callback("click", click.as_ref().unchecked_ref())?;
+    click.forget();
+
+    // pointer が動いた・出た: 下の星が替わった時だけ、描き直す。
+    for (name, inside) in [("mousemove", true), ("mouseleave", false)] {
+        let moved = Closure::<dyn FnMut(MouseEvent)>::new({
+            let shell = shell.clone();
+            move |event: MouseEvent| {
+                let mut shell = shell.borrow_mut();
+                let hover = inside.then(|| star_at(&shell, &event)).flatten();
+                if hover != shell.hover {
+                    shell.hover = hover;
+                    paint(&mut shell);
+                }
+            }
+        });
+        canvas.add_event_listener_with_callback(name, moved.as_ref().unchecked_ref())?;
+        moved.forget();
+    }
 
     // 絵を描く所（GPU の context）を失った: 既定の動き（失ったまま）を止めて、戻るのを待つ。
     let lost = Closure::<dyn FnMut(Event)>::new({
@@ -185,20 +240,44 @@ fn render(shared: &Shared) {
     paint(&mut shell);
 }
 
-/// canvas を描き直し、`data-` の欄を書く。
+/// pointer の下の星（出来事の場所は、canvas の中の CSS の px）。
+fn star_at(shell: &Shell, event: &MouseEvent) -> Option<usize> {
+    let (width, height) = shell.painter.as_ref()?.css_size();
+    shell.screen.chart()?.hit(
+        event.offset_x() as f32,
+        event.offset_y() as f32,
+        width,
+        height,
+    )
+}
+
+/// canvas と星の名を描き直し、`data-` の欄を書く。
 fn paint(shell: &mut Shell) {
+    let picked = shell.screen.selected();
+    // 答えが替わって、無くなった星は指さない。
+    let stars_now = shell.screen.chart().map_or(0, |chart| chart.stars.len());
+    shell.hover = shell.hover.filter(|n| *n < stars_now);
+    let mut names = Vec::new();
     if let Some(painter) = &mut shell.painter {
         let (width, height) = painter.css_size();
-        let quads = shell
-            .screen
-            .sheet()
-            .map(|sheet| base(sheet, width, height))
-            .unwrap_or_default();
+        let quads = match (shell.screen.sheet(), shell.screen.chart()) {
+            (Some(sheet), Some(chart)) => {
+                names = labels(sheet, chart, picked, shell.hover, width, height);
+                stars(chart, picked, shell.hover, width, height)
+            }
+            _ => Vec::new(),
+        };
         let ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
         painter.load(&floats(&quads), ratio);
         painter.draw(js_sys::Date::now() / 1000.0);
         shell.quads = quads.len();
     }
+    if let Err(error) = shell.page.labels(&names) {
+        web_sys::console::error_2(&JsValue::from_str("星の名を置けない"), &error);
+    }
+    // 星の上では、押せる印の pointer にする（見た目は style の file）。
+    let point = if shell.hover.is_some() { "point" } else { "" };
+    shell.canvas.set_class_name(point);
     write(shell);
 }
 
@@ -206,6 +285,13 @@ fn paint(shell: &mut Shell) {
 fn path() -> String {
     web_sys::window()
         .and_then(|window| window.location().pathname().ok())
+        .unwrap_or_default()
+}
+
+/// URL の `#` の後ろ（`location.hash`。頭の `#` は、受ける側が外す）。
+fn hash() -> String {
+    web_sys::window()
+        .and_then(|window| window.location().hash().ok())
         .unwrap_or_default()
 }
 
@@ -219,6 +305,12 @@ fn write(shell: &Shell) {
     };
     let status = shell.screen.status();
     let quads = shell.quads.to_string();
+    let chart = shell.screen.chart();
+    let count = |n: Option<usize>| n.map(|n| n.to_string()).unwrap_or_default();
+    let (stars, lines) = (
+        count(chart.map(|c| c.stars.len())),
+        count(chart.map(|c| c.lines.len())),
+    );
     let data = body.dataset();
     for (name, value) in [
         ("lang", status.lang),
@@ -228,6 +320,9 @@ fn write(shell: &Shell) {
         ("glossaries", status.glossaries.as_str()),
         ("terms", status.terms.as_str()),
         ("links", status.links.as_str()),
+        ("selected", status.selected.as_str()),
+        ("stars", stars.as_str()),
+        ("lines", lines.as_str()),
         ("quads", quads.as_str()),
     ] {
         if let Err(error) = data.set(name, value) {

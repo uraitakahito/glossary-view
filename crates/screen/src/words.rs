@@ -89,8 +89,8 @@ pub const WORDS: &[(&str, &str, &str)] = &[
     // 絵
     (
         "canvas-label",
-        "用語の絵。用語 1 つが光 1 つ。同じ中身を、横の一覧で字で読める",
-        "A picture of the terms, one light per term. The list beside it has the same content as text",
+        "星図。用語 1 つが星 1 つ、用語どうしの結びが線。同じ中身を、横の一覧で字で読める",
+        "A star map: one star per term, one line per link between terms. The list beside it has the same content as text",
     ),
     (
         "canvas-off",
@@ -103,6 +103,26 @@ pub const WORDS: &[(&str, &str, &str)] = &[
         "canvas-lost",
         "絵を描く所（GPU）が止まりました。戻ったら描き直します。",
         "The GPU context was lost. The picture is redrawn when it comes back.",
+    ),
+    // 選んだ用語
+    (
+        "hint",
+        "星か、一覧の ◎ を押すと、その用語と結ばれた用語が光ります。",
+        "Click a star, or ◎ in the list, to light up the terms linked to it.",
+    ),
+    (
+        "pick",
+        "星図で選ぶ: { $name }",
+        "Select on the star map: { $name }",
+    ),
+    ("detail-open", "用語の頁を開く", "Open the term page"),
+    ("detail-clear", "選ぶのをやめる", "Clear the selection"),
+    ("detail-points-to", "この用語が指す用語", "Points to"),
+    ("detail-pointed-by", "この用語を指す用語", "Pointed to by"),
+    (
+        "detail-none",
+        "結ばれた用語はありません。",
+        "No linked terms.",
     ),
     // 一覧
     (

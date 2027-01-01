@@ -4,17 +4,20 @@
 //! 横の字の一覧（用語集ごとの用語。用語の頁への link）を出す。一覧は HTML の字なので、絵（canvas）が無くても
 //! 全ての用語を読めて、選べて、ブラウザの検索で引ける。
 //!
-//! - [`list`]: 一覧の中身（`/api/catalog` の答えから、節と行の字を組む）。[`paint`]: GPU で描く物の一覧と色。
+//! - [`list`]: 一覧の中身（`/api/catalog` の答えから、節と行と、選んだ用語の字を組む）。[`stars`]: 星図の配置（星の場所と線）。
+//!   [`paint`]: GPU で描く物の一覧と色。
 //! - [`state`]: 画面の状態（見方・読みの頼みと答え・`data-` の欄）。[`words`]: 字（日本語と英語の小さな表）。
 //! - wasm の時だけ: `web`（ブラウザの入口 `start`・fetch・出来事）・`page`（HTML の字）・`gl`（WebGL2）。
 //!
-//! 見方ごとの絵は、まだ無い。今の絵は下地（用語 1 つを光 1 つにして、用語集の色で並べた物）。
+//! 星図は、用語を星、説明の中の用語への link を線に描く。星（か、一覧の ◎）を選ぶと、結ばれた星が光り、横に説明と結びが出る。
+//! 選んだ用語は URL の `#<用語集の名>.<用語の名>` に持つ（その URL を開けば、同じ星が選ばれる）。
 #[cfg(target_arch = "wasm32")]
 mod gl;
 pub mod list;
 #[cfg(target_arch = "wasm32")]
 mod page;
 pub mod paint;
+pub mod stars;
 pub mod state;
 #[cfg(target_arch = "wasm32")]
 mod web;

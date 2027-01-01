@@ -1,11 +1,15 @@
-//! canvas の横に置く HTML（wasm の時だけ）: 上の帯（名と版・一覧への link・見方の tab）・読みの字・絵を描けない時の訳・横の一覧。
+//! canvas の横に置く HTML（wasm の時だけ）: 上の帯（名と版・一覧への link・見方の tab）・読みの字・絵を描けない時の訳・
+//! 横の一覧（頭に、選んだ用語の説明と結び）・星の横の名。
 //! 字は全て HTML の字（`textContent`。HTML として読ませない）なので、選べて、ブラウザの検索で引ける。
-//! 見た目は `app.css` に書き、ここは要素と class と `data-` の欄だけを置く（style の属性は書かない）。
+//! 見た目は `app.css` に書き、ここは要素と class と `data-` の欄だけを置く（style の属性は書かない。星の名の場所だけは、
+//! CSSOM で置く。CSP が断るのは HTML の `style` 属性で、CSSOM は通る）。
+//! 用語を選ぶ物は、全て `#<用語集の名>.<用語の名>` への link（選んだ用語は URL が持つ。`web.rs` が `hashchange` で受ける）。
 use glossary_view_core::{NAME, VERSION};
+use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-use web_sys::{Document, Element};
+use web_sys::{Document, Element, HtmlElement};
 
-use crate::list::{Group, groups};
+use crate::list::{Detail, Group, Label, Tie, detail, groups};
 use crate::state::{Canvas, Screen, View};
 use crate::words::{t, t_with};
 
@@ -19,6 +23,7 @@ pub struct Page {
     note: Element,
     no_canvas: Element,
     list: Element,
+    labels: Element,
     canvas: Element,
     licenses: Element,
 }
@@ -35,6 +40,7 @@ impl Page {
             note: get("note")?,
             no_canvas: get("no-canvas")?,
             list: get("list")?,
+            labels: get("labels")?,
             canvas: get("screen")?,
             licenses: get("licenses")?,
             doc,
@@ -80,7 +86,15 @@ impl Page {
         self.no_canvas(screen)?;
         self.list.set_text_content(None);
         if let Some(sheet) = screen.sheet() {
-            let groups = groups(sheet, lang);
+            let picked = screen.selected();
+            match picked.and_then(|n| detail(sheet, screen.chart()?, n)) {
+                Some(detail) => self.detail(&detail, screen)?,
+                None if !sheet.terms.is_empty() => {
+                    self.add(&self.list, "p", "hint", t(lang, "hint"))?;
+                }
+                None => {}
+            }
+            let groups = groups(sheet, picked, lang);
             if groups.is_empty() {
                 self.add(&self.list, "p", "empty", t(lang, "no-glossaries"))?;
             }
@@ -137,10 +151,83 @@ impl Page {
         self.no_canvas.remove_attribute("hidden")
     }
 
+    /// 星の横の名を置き直す（`labels` が空なら、消すだけ）。
+    pub fn labels(&self, labels: &[Label]) -> Result<(), JsValue> {
+        self.labels.set_text_content(None);
+        for label in labels {
+            let class = if label.picked { "label on" } else { "label" };
+            let element: HtmlElement = self
+                .add(&self.labels, "span", class, &label.name)?
+                .dyn_into()?;
+            let style = element.style();
+            style.set_property("left", &format!("{:.1}px", label.x))?;
+            style.set_property("top", &format!("{:.1}px", label.y + label.gap))?;
+        }
+        Ok(())
+    }
+
+    /// 選んだ用語の説明と結び（一覧の頭）。
+    fn detail(&self, detail: &Detail, screen: &Screen) -> Result<(), JsValue> {
+        let lang = screen.lang;
+        let section = self.add(&self.list, "section", "detail", "")?;
+        section.set_attribute("data-detail", &detail.fqn)?;
+        section.set_attribute("aria-live", "polite")?;
+        let title = self.add(&section, "h2", "", &detail.name)?;
+        title.set_attribute("data-hue", &detail.hue.to_string())?;
+        let from = self.add(&section, "p", "from", "")?;
+        self.add(&from, "span", "", &detail.glossary)?;
+        self.add(&from, "code", "", &detail.fqn)?;
+        if !detail.excerpt.is_empty() {
+            self.add(&section, "p", "excerpt", &detail.excerpt)?;
+        }
+        let acts = self.add(&section, "p", "acts", "")?;
+        let open = self.add(&acts, "a", "open", t(lang, "detail-open"))?;
+        open.set_attribute("href", &detail.href)?;
+        let clear = self.add(&acts, "a", "clear", t(lang, "detail-clear"))?;
+        clear.set_attribute("href", "#")?;
+        if detail.points_to.is_empty() && detail.pointed_by.is_empty() {
+            self.add(&section, "p", "empty", t(lang, "detail-none"))?;
+        }
+        self.ties(
+            &section,
+            "points-to",
+            t(lang, "detail-points-to"),
+            &detail.points_to,
+        )?;
+        self.ties(
+            &section,
+            "pointed-by",
+            t(lang, "detail-pointed-by"),
+            &detail.pointed_by,
+        )
+    }
+
+    /// 結ばれた用語の並び（無ければ、何も置かない）。
+    fn ties(
+        &self,
+        parent: &Element,
+        class: &str,
+        title: &str,
+        ties: &[Tie],
+    ) -> Result<(), JsValue> {
+        if ties.is_empty() {
+            return Ok(());
+        }
+        self.add(parent, "h3", "", title)?;
+        let list = self.add(parent, "ul", &format!("ties {class}"), "")?;
+        for tie in ties {
+            let item = self.add(&list, "li", "", "")?;
+            let link = self.add(&item, "a", "", &tie.name)?;
+            link.set_attribute("href", &tie.pick)?;
+        }
+        Ok(())
+    }
+
     fn group(&self, group: &Group) -> Result<(), JsValue> {
         let section = self.add(&self.list, "section", "group", "")?;
         section.set_attribute("data-group", &group.id)?;
         let title = self.add(&section, "h2", "", &group.title)?;
+        title.set_attribute("data-hue", &group.hue.to_string())?;
         self.add(&title, "span", "count", &group.count.to_string())?;
         if let Some(note) = &group.note {
             self.add(&section, "p", "empty", note)?;
@@ -151,6 +238,13 @@ impl Page {
         let rows = self.add(&section, "ul", "rows", "")?;
         for row in &group.rows {
             let item = self.add(&rows, "li", "row", "")?;
+            // 星図で選ぶ link（字は印だけなので、読み上げの字を付ける）。
+            let pick = self.add(&item, "a", "pick", "◎")?;
+            pick.set_attribute("href", &row.pick)?;
+            pick.set_attribute("aria-label", &row.pick_label)?;
+            if row.picked {
+                item.set_attribute("aria-current", "true")?;
+            }
             let name = self.add(&item, "a", "name", &row.name)?;
             name.set_attribute("href", &row.href)?;
             if !row.sub.is_empty() {
