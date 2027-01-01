@@ -55,8 +55,8 @@ for header in 'Host: evil.example' 'Origin: https://evil.example'; do
 done
 
 # 入口: 聞く先（既定の 127.0.0.1:8815）は image の中に無いので、読めない時の頁（503）が出る。HTML で、CSP が付き
-# （crates/server/src/lib.rs の CSP と同じ字）、script と inline の style が無い（頁は script を使わない）。
-csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+# （crates/server/src/lib.rs の CSP と同じ字）、script と inline の style が無い（頁は script を使わず、CSP も script と通信を許さない）。
+csp="default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 status=$(curl -sS -D "$tmp/head.txt" -o "$tmp/index.html" -w '%{http_code}' "$url/")
 [ "$status" = 503 ] || ng "入口が、読めない時の頁（503）でない: $status"
 grep -qi '^content-type: text/html' < <(tr -d '\r' <"$tmp/head.txt")
@@ -73,10 +73,12 @@ grep -qi '^content-type: text/css' < <(tr -d '\r' <"$tmp/css-head.txt") || ng "/
 curl -fsS -D "$tmp/icon-head.txt" -o /dev/null "$url/favicon.svg"
 grep -qix 'content-type: image/svg+xml' < <(tr -d '\r' <"$tmp/icon-head.txt") || ng "/favicon.svg の型が image/svg+xml でない"
 test "$(code "$url/no/such")" = 404
-# 絵の画面の入口（/stars）: 同じ CSP の HTML で、script は src で読む 1 つだけ（inline の script と style は無い）。
+# 絵の画面の入口（/stars）: 頁の CSP に、同じ源の script・wasm・通信を足した CSP（crates/server/src/lib.rs の SCREEN_CSP と同じ字）の
+# HTML で、script は src で読む 1 つだけ（inline の script と style は無い）。
+screen_csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 curl -fsS -D "$tmp/stars-head.txt" -o "$tmp/stars.html" "$url/stars"
 grep -qi '^content-type: text/html' < <(tr -d '\r' <"$tmp/stars-head.txt") || ng "/stars の型が text/html でない"
-grep -qixF "content-security-policy: $csp" < <(tr -d '\r' <"$tmp/stars-head.txt") || ng "/stars の CSP が決まりと違う"
+grep -qixF "content-security-policy: $screen_csp" < <(tr -d '\r' <"$tmp/stars-head.txt") || ng "/stars の CSP が決まりと違う"
 if grep -qiE '<style|style=' "$tmp/stars.html"; then
   ng "/stars に inline の style がある"
 fi

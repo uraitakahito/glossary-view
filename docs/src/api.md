@@ -48,7 +48,13 @@ server が、控え（glossary-server から読んだ全ての用語集と用語
 - 言語は、要求の `Accept-Language` に並んだ言語のうち、初めに出る日本語（`ja`）か英語（`en`）。重み（`q`）は読まない。どちらも無ければ日本語。答えに `Vary: Accept-Language` と `Content-Language` を付ける。用語の名・表示名・説明は、glossary-server の字のまま（訳さない）。
 - `?q=<字>` は、空白で分けた語の全てを、名・表示名・同義語・説明のどれかに含む用語を返す（英字の大文字・小文字は問わない）。読むのは初めの `q` だけで（2 つ目からは読まない）、200 字まで。空の字・読めない字（UTF-8 でない `%XX`）は、一覧を返す。
 - 読めない訳に、聞く先の URL と、glossary-server の答えの本文は出さない。
-- 頁と、絵の画面の入口（`/stars`）の答えには、次の CSP を付ける。script・style・画像・通信は、glossary-view 自身が配る物だけ。`'wasm-unsafe-eval'` は、絵の画面の WebAssembly を組んで動かすことだけを許す（JavaScript の `eval` と、inline の script・`<style>`・`style` 属性は許さない）。form は、探す欄（同じ源の `GET /`）だけ。頁そのものは script を持たない。
+- 頁の答えには、次の CSP を付ける。script と通信は許さない（頁は script を持たず、どこにも聞かない）。form は、探す欄（同じ源の `GET /`）だけ。
+
+  ```text
+  default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+  ```
+
+- 絵の画面の入口（`/stars`）の答えだけは、同じ源の script と通信を足した CSP を付ける。`'wasm-unsafe-eval'` は、絵の画面の WebAssembly を組んで動かすことだけを許す（JavaScript の `eval` と、inline の script・`<style>`・`style` 属性は許さない）。
 
   ```text
   default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'

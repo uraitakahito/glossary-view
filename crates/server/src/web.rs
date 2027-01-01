@@ -97,7 +97,7 @@ pub(crate) async fn serve(n: usize, headers: HeaderMap) -> Response {
     if unchanged {
         return (StatusCode::NOT_MODIFIED, marks).into_response();
     }
-    (
+    let mut response = (
         marks,
         [
             (
@@ -109,7 +109,15 @@ pub(crate) async fn serve(n: usize, headers: HeaderMap) -> Response {
         ],
         Body::from(Bytes::from_static(asset.body)),
     )
-        .into_response()
+        .into_response();
+    // 絵の画面の入口だけが、script と通信を許す CSP を自分で付ける（ほかの HTML には、層が頁の CSP を付ける）。
+    if asset.content_type.starts_with("text/html") {
+        response.headers_mut().insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(crate::SCREEN_CSP),
+        );
+    }
+    response
 }
 
 #[cfg(test)]

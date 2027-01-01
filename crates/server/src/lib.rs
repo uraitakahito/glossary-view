@@ -34,11 +34,16 @@ use tower_http::compression::CompressionLayer;
 
 pub use crate::licenses::{DEFAULT_DIR as DEFAULT_LICENSES_DIR, HTML_CSP as LICENSES_HTML_CSP};
 
-/// 画面の応答に付ける Content-Security-Policy。script・style・画像・通信は、glossary-view 自身が配る物だけを許す。
+/// 頁（一覧・用語・無い頁・読めない時）の応答に付ける Content-Security-Policy。script と通信は許さない
+/// （頁は script を持たず、どこにも聞かない。人の書いた説明を HTML にして出すので、2 枚目の守りにする）。
+/// 許すのは、同じ源の style・画像と、探す欄の form（同じ源の `GET /`）だけ。
+/// 自分の CSP を付けない HTML の答えには、アクセス制御の層（`guard::stamp`）がこれを付ける。
+pub const CSP: &str = "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+/// 絵の画面の入口（`/stars`）の応答に付ける Content-Security-Policy。頁の CSP に、同じ源の script と通信を足した物。
 /// 絵の画面は WebAssembly で配るので、`'wasm-unsafe-eval'` で wasm を組んで動かすことだけを許す。
 /// JavaScript の `eval`（`'unsafe-eval'`）と、inline の script・`<style>`・要素の `style` 属性は許さない。
-/// form は、探す欄（同じ源の `GET /`）だけ。
-pub const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+pub const SCREEN_CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 /// 1 つの問い合わせにかけてよい長さ。過ぎれば 503 `Unavailable` で返す。
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);

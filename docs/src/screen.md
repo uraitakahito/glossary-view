@@ -13,7 +13,7 @@
 一覧と用語の頁は、サーバーが glossary-server を読み、HTML を組んで返す。
 
 - **頭**: どの頁にも、左に `glossary-view`（一覧へ戻る link）、その隣に絵の見方（星図）への link、右に探す欄が出る。
-- **script は無い**: 頁は script を持たず、何も読みに行かない（CSP は絵の画面と同じ物で、同じ源の script・style・画像・通信と、探す欄の form だけを許す）。inline の `<style>` と `style` 属性も書かない。
+- **script は無い**: 頁は script を持たず、何も読みに行かない。CSP も、script と通信を許さない（許すのは、同じ源の style・画像と、探す欄の form だけ。絵の画面の入口だけが、同じ源の script・WebAssembly・通信を許す CSP を持つ）。inline の `<style>` と `style` 属性も書かない。
 - **言語**: 頁の字（見出し・欄の名・知らせ）は、ブラウザの言語の設定（`Accept-Language`）で日本語か英語になる。用語の名・表示名・説明は、glossary-server の字のまま。
 - **地**: 暗い色だけ（OS の明暗の設定には合わせない）。
 - **新しさ**: サーバーは、読んだ用語集と用語を 10 秒だけ控える。glossary-server で直した用語は、遅くても 10 秒の後に開いた頁から出る。

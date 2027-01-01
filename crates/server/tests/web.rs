@@ -33,9 +33,9 @@ const ASSETS: [(&str, &str); 6] = [
 /// 代わりの物に書いてある字（`crates/server/build.rs`）。
 const NOT_BUILT: &str = "画面はまだ build されていません（ci/build-web.sh を流す）";
 
-/// CSP が付くのは、HTML（絵の画面の入口）だけ。
+/// CSP が付くのは、HTML（絵の画面の入口）だけ。頁より広い、絵の画面の CSP。
 fn csp_of(path: &str) -> Option<&'static str> {
-    (path == "/stars").then_some(glossary_view::CSP)
+    (path == "/stars").then_some(glossary_view::SCREEN_CSP)
 }
 
 /// `/healthz` の `web` の欄（`built` か `placeholder`）。

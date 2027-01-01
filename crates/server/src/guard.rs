@@ -187,7 +187,7 @@ pub async fn stamp(request: Request, next: Next) -> Response {
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.starts_with("text/html"));
-    // パスが自分の CSP を付けた答え（`/licenses/` が返す、外から来た HTML。より狭い）は、そのままにする。
+    // パスが自分の CSP を付けた答え（絵の画面の入口と、`/licenses/` が返す、外から来た HTML）は、そのままにする。
     if html && !headers.contains_key(header::CONTENT_SECURITY_POLICY) {
         headers.insert(
             header::CONTENT_SECURITY_POLICY,

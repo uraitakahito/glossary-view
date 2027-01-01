@@ -78,7 +78,8 @@ async fn std_の_html_は_画面より狭い_csp_で返す() {
         glossary_view::LICENSES_HTML_CSP
     );
     assert_ne!(glossary_view::LICENSES_HTML_CSP, glossary_view::CSP);
-    // 画面の HTML は、今までどおり画面の CSP。
+    assert_ne!(glossary_view::LICENSES_HTML_CSP, glossary_view::SCREEN_CSP);
+    // 頁の HTML は、今までどおり頁の CSP。
     let (_, headers, _) = send(&dir.app(), get("/")).await;
     assert_eq!(
         headers.get(header::CONTENT_SECURITY_POLICY).unwrap(),
