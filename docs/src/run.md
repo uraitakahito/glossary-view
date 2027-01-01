@@ -49,6 +49,9 @@ container start glossary-view
 
 - host を起こし直すと止まったままになります。`container system start` の後に `container start glossary-view` を打ち、「確かめる」をします。
 
+<!-- 前の見出しの字を指す link（`#版を上げる`）が切れないように、前の anchor を残す。 -->
+<a id="版を上げる"></a>
+
 ## バージョンを上げる
 
 新しいバージョンは、GitHub の [release](https://github.com/uraitakahito/glossary-view/releases) に出ます。data を持たないので、写しも移行も要りません。止めてから起こすまでの間は、画面が開けません。
