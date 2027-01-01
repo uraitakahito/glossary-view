@@ -27,7 +27,7 @@ aws-smithy-runtime-api = { version = "1", features = ["client", "http-1x"] }
 aws-smithy-types = "1.9.4"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 # 用語と用語集の説明（Markdown）を HTML にする（生の HTML は字として出し、link の行き先を絞る。src/markdown.rs）。
-pulldown-cmark = { version = "0.13.5", default-features = false, features = ["html"] }
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 # アクセス制御の層が、本文を上限まで読む・HEAD の答えの本文の大きさを見る。
 http-body = "1"
 http-body-util = "0.1"
