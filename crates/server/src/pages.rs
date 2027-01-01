@@ -295,7 +295,7 @@ fn page(status: StatusCode, lang: Lang, title: &str, q: Option<&str>, body: &str
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<header><a class="brand" href="/">{NAME}</a><form action="/" method="get" role="search"><input type="search" name="q" value="{q}" maxlength="{QUERY_LIMIT}" placeholder="{hint}" aria-label="{hint}"><button type="submit">{search}</button></form></header>
+<header><a class="brand" href="/">{NAME}</a><nav class="views" aria-label="{views}"><a href="/stars">{stars}</a></nav><form action="/" method="get" role="search"><input type="search" name="q" value="{q}" maxlength="{QUERY_LIMIT}" placeholder="{hint}" aria-label="{hint}"><button type="submit">{search}</button></form></header>
 <main>{body}</main>
 </body>
 </html>
@@ -304,6 +304,8 @@ fn page(status: StatusCode, lang: Lang, title: &str, q: Option<&str>, body: &str
         title = escape(title),
         q = escape(q.unwrap_or("")),
         hint = words.search_hint,
+        views = words.views,
+        stars = words.view_stars,
         search = words.search,
     );
     (

@@ -2,6 +2,7 @@ f ./glossary-view-server
 d ./licenses
 f ./licenses/glossary-view-LICENSE
 f ./licenses/glossary-view-server.third-party.txt
+f ./licenses/glossary-view-web.third-party.txt
 f ./licenses/musl-COPYRIGHT
 f ./licenses/rust-std-COPYRIGHT.html
 f ./licenses/third-party-holders.txt

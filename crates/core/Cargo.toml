@@ -8,3 +8,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[dependencies]
+# 絵の画面が読む答えの型（sheet.rs）を JSON にする（server）・読む（画面）。
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+# 答えの JSON の形を、試験が見る。
+serde_json = "1"

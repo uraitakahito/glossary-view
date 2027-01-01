@@ -264,6 +264,9 @@ async fn どの答えにも_nosniff_と_no_referrer_を付け_画面には_csp_�
     for (path, html) in [
         ("/", true),
         ("/no/such", true),
+        ("/stars", true),
+        ("/api/catalog", false),
+        ("/boot.js", false),
         ("/healthz", false),
         ("/app.css", false),
     ] {
@@ -282,11 +285,11 @@ async fn どの答えにも_nosniff_と_no_referrer_を付け_画面には_csp_�
             .get(header::CONTENT_SECURITY_POLICY)
             .map(|v| v.to_str().unwrap());
         if html {
-            // 頁は script を持たないので、script と通信を許す字が無い。form は、探す欄（同じ源）だけ。
+            // script・wasm・通信は、自分が配る物だけ（絵の画面が使う）。form は、探す欄（同じ源）だけ。
             assert_eq!(
                 csp,
                 Some(
-                    "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+                    "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
                 ),
                 "{path}"
             );

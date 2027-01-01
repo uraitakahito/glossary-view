@@ -52,6 +52,9 @@ pub struct Words {
     /// 一覧の題。
     pub glossaries: &'static str,
     pub search: &'static str,
+    /// 上の帯の、絵の見方への link の並びの名と、星図の名。
+    pub views: &'static str,
+    pub view_stars: &'static str,
     pub search_hint: &'static str,
     /// 検索の結果の題（`{q}` に探した字）。
     pub results_for: &'static str,
@@ -87,6 +90,8 @@ pub struct Words {
 const JA: Words = Words {
     glossaries: "用語集",
     search: "探す",
+    views: "見方",
+    view_stars: "星図",
     search_hint: "用語を探す",
     results_for: "「{q}」を含む用語",
     no_results: "当たる用語はありません。",
@@ -118,6 +123,8 @@ const JA: Words = Words {
 const EN: Words = Words {
     glossaries: "Glossaries",
     search: "Search",
+    views: "Views",
+    view_stars: "Star map",
     search_hint: "Search terms",
     results_for: "Terms containing “{q}”",
     no_results: "No terms match.",

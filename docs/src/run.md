@@ -71,7 +71,7 @@ container start glossary-view
    ```
 
 5. 新しい版で、「起こす」の `container run` を打ちます（3 で `v<version>` を取ったなら、末尾の `latest` も同じ字に替えます）。
-6. 「確かめる」の 1〜4 をします。2 の `version` が上げた版なら、上がっています。
+6. 「確かめる」の 1〜5 をします。2 の `version` が上げた版なら、上がっています。
 7. 開いたままのブラウザの画面を読み込み直します。
 
 ## 戻す
@@ -81,34 +81,50 @@ container start glossary-view
 ## 確かめる
 
 1. `container list` で `glossary-view` が `running`。
-2. `curl -fsS http://127.0.0.1:8826/healthz` が `{"now":"…","status":"ok","version":"<version>"}` の中身を返す（`version` が起こした版）。これは glossary-view 自身が生きているかで、glossary-server には聞きません。
+2. `curl -fsS http://127.0.0.1:8826/healthz` が `{"now":"…","status":"ok","version":"<version>","web":"built"}` の中身を返す（`version` が起こした版。**`web` が `built`**: 埋め込んだ絵の画面が build した物。`placeholder` なら、絵の画面の入っていない image）。これは glossary-view 自身が生きているかで、glossary-server には聞きません。
 3. `lsof -nP -iTCP:8826 -sTCP:LISTEN` が `127.0.0.1:8826` だけを出す（`*:` で始まる行があれば LAN に開いている）。
 4. ブラウザで `http://127.0.0.1:8826/` を開き、用語集の一覧が出る（[画面](screen.md)）。「用語集を読めません」と出る時は、聞く先（`GLOSSARY_VIEW_UPSTREAM_URL`）と、glossary-server が起きているかを見ます。何も出ない時は、`container logs glossary-view` を読みます。起きた時の行は `glossary-view <version> listen=0.0.0.0:8826 upstream=http://glossary-server.box:8080` です。画面が 403 になる時は、断った要求の行（`refused`）に訳が出ます。
+5. ブラウザで `http://127.0.0.1:8826/stars` を開き、絵の画面（[画面](screen.md) の「絵の画面」）が出る。「絵の画面を起こせません」と出る時は、その後ろの訳を読みます（ブラウザが WebAssembly を使えない、など）。絵の所に「WebGL2 を使えない」と出る時は、横の一覧か、一覧の頁で読みます。
 
 ## 決まり
 
 - **出すのは host の `127.0.0.1` だけ**: `-p` には必ず `127.0.0.1:` を書きます（上の「起こす」の注意）。container の中では `0.0.0.0:8826` で待ち受けますが、外へ出すのは host の `127.0.0.1:8826` だけです。
-- **公開する写しは、作り物のデータから**: 本・README・PR に載せる画面の写しは、作り物の用語に向けた画面から撮ります。動かしている glossary-server に向けた画面は、本物の用語（公開しない用語集を含む）が出るので、公開する所に載せません。
+- **公開する写しは、作り物のデータから**: 頁・絵の画面・`/api/catalog` の答えには、読んだ glossary-server の用語が出ます。本・README・PR に載せる答えの例と画面の写しは、作り物の用語に向けた画面から作ります（下の「手元で試す」の作り物の上流）。動かしている glossary-server に向けた答えと画面は、本物の用語（公開しない用語集を含む）が出るので、公開する所に載せません。
 
 ## 手元で試す
 
 手元で試す時は、port `33826` で起こします（`8826` は、動かしているサービスの port）。
 
 ```sh
+ci/build-web.sh   # 絵の画面を WebAssembly にして、サーバーが埋め込む置き場（crates/server/web/）に置く
 GLOSSARY_VIEW_LISTEN=127.0.0.1:33826 cargo run --bin glossary-view-server
 ```
 
-ブラウザで `http://127.0.0.1:33826/` を開くと、聞く先（既定は `http://127.0.0.1:8815`）の用語集の一覧が出ます。止めるのは Ctrl-C です。
+ブラウザで `http://127.0.0.1:33826/` を開くと、聞く先（既定は `http://127.0.0.1:8815`）の用語集の一覧が出ます。`http://127.0.0.1:33826/stars` は絵の画面です。止めるのは Ctrl-C です。`ci/build-web.sh` を流さずに起こすと、絵の画面の代わりの物が埋め込まれ、`/stars` には「絵の画面を起こせません」の字が出ます（一覧と用語の頁は、そのまま出ます）。`/healthz` の `web` の欄で、どちらかが分かります（`built` か `placeholder`）。絵の画面の下の帯の許しの文（`/licenses/…`）は、image の中だけに在る file なので、手元では 404 です。
 
 ```sh
 curl -s http://127.0.0.1:33826/healthz
-# {"now":"…","status":"ok","version":"0.1.0"}
+# {"now":"…","status":"ok","version":"0.1.0","web":"built"}
 ```
 
 起きた時の記録の行には、版と待ち受ける所と聞く先が出ます。
 
 ```text
 glossary-view 0.1.0 listen=127.0.0.1:33826 upstream=http://127.0.0.1:8815
+```
+
+絵の画面が読む答えは、`/api/catalog` で見られます（[画面が読む API](api.md)。聞く先を読めない時は 503 で、読めなかった訳）。
+
+```sh
+curl -s http://127.0.0.1:33826/api/catalog
+# {"glossaries":[…],"terms":[…],"links":[…],"stale":null}
+```
+
+本物の用語を出さずに画面を見る時は、作り物の上流（`e2e/stub.mjs`。Node が要ります）を起こし、そこに向けます（公開する写しも、ここから撮ります）。
+
+```sh
+STUB_LISTEN=127.0.0.1:33815 node e2e/stub.mjs   # 別の terminal で
+GLOSSARY_VIEW_LISTEN=127.0.0.1:33826 GLOSSARY_VIEW_UPSTREAM_URL=http://127.0.0.1:33815 cargo run --bin glossary-view-server
 ```
 
 image で試す時は、手元で `Containerfile` から作り、release の image の代わりに、その名で起こします（container の名と host の port も、動かしている物と分けます）。

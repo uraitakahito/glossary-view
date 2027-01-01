@@ -1,6 +1,9 @@
-//! 頁が指す file を配るパス: style `/app.css`・tab の印 `/favicon.svg`。
+//! 頁と絵の画面が指す file を配るパス: style `/app.css`・tab の印 `/favicon.svg`・絵の画面の入口の HTML（`/stars`）・
+//! 起こす script `/boot.js`・`/screen.js`・`/screen_bg.wasm`。
 //!
-//! 配る file は、binary に埋め込む（`web-src/` の物）。
+//! 配る file は、binary に埋め込む。HTML・CSS・起こす script・tab の印は `web-src/` の物。`screen.js`・`screen_bg.wasm` は、
+//! 画面の crate（`crates/screen`）を build した物（`ci/build-web.sh` が `web/` に置く）で、無ければ `build.rs` が代わりの物を
+//! 用意する（[`KIND`]）。
 //! どれも `Cache-Control: no-cache` と、中身の写し（SHA-256 の頭）の `ETag` を付け、`If-None-Match` が合えば 304 で返す
 //! （ブラウザは毎回確かめ、変わっていなければ本文を取り直さない）。
 use std::sync::LazyLock;
@@ -9,6 +12,9 @@ use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use sha2::{Digest, Sha256};
+
+/// 埋め込んだ絵の画面が、build した物（`built`）か、代わりの物（`placeholder`）か。`/healthz` の `web` の欄に出す。
+pub(crate) const KIND: &str = env!("GLOSSARY_VIEW_WEB");
 
 /// 配る file 1 つ。
 #[derive(Clone, Copy, Debug)]
@@ -20,7 +26,7 @@ pub(crate) struct Asset {
 }
 
 /// 配る file。
-pub(crate) const ASSETS: [Asset; 2] = [
+pub(crate) const ASSETS: [Asset; 6] = [
     Asset {
         path: "/app.css",
         content_type: "text/css; charset=utf-8",
@@ -32,10 +38,32 @@ pub(crate) const ASSETS: [Asset; 2] = [
         content_type: "image/svg+xml",
         body: include_bytes!("../web-src/favicon.svg"),
     },
+    // 絵の画面の入口（星図）。字と絵は、下の script と wasm が置く。
+    Asset {
+        path: "/stars",
+        content_type: "text/html; charset=utf-8",
+        body: include_bytes!("../web-src/screen.html"),
+    },
+    Asset {
+        path: "/boot.js",
+        content_type: "text/javascript; charset=utf-8",
+        body: include_bytes!("../web-src/boot.js"),
+    },
+    Asset {
+        path: "/screen.js",
+        content_type: "text/javascript; charset=utf-8",
+        body: include_bytes!(concat!(env!("OUT_DIR"), "/screen.js")),
+    },
+    // ブラウザは、この型の答えだけを、読みながら組む（`WebAssembly.instantiateStreaming`）。
+    Asset {
+        path: "/screen_bg.wasm",
+        content_type: "application/wasm",
+        body: include_bytes!(concat!(env!("OUT_DIR"), "/screen_bg.wasm")),
+    },
 ];
 
 /// 配る file ごとの `ETag`（[`ASSETS`] と同じ並び。初めて要る時に 1 度だけ量る）。
-static ETAGS: LazyLock<[HeaderValue; 2]> = LazyLock::new(|| {
+static ETAGS: LazyLock<[HeaderValue; 6]> = LazyLock::new(|| {
     ASSETS.map(|asset| HeaderValue::from_str(&etag(asset.body)).expect("ETag は header に書ける字"))
 });
 
