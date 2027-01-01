@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "glossary-view"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aws-smithy-http-client",
  "aws-smithy-runtime-api",
@@ -650,7 +650,7 @@ dependencies = [
 
 [[package]]
 name = "glossary-view-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -658,7 +658,7 @@ dependencies = [
 
 [[package]]
 name = "glossary-view-screen"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "glossary-view-core",
  "js-sys",
