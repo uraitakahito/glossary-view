@@ -8,6 +8,8 @@
 //!   （その分、空いた時間を詰める。[`spread`]）。同じ時刻（秒まで同じ）の点は、行の順（上から）に右へずらして並べ、
 //!   その下に「この幅は同じ時刻」の線（[`Span`]）を引く。目盛りは、時刻ごとに 1 つ（字が重なる所と、字が前と同じ所は間引く）。
 //! - 点は、版 1 つ（[`Mark::Step`]）か、承認待ちの提案 1 つ（[`Mark::Pending`]）。
+//! - 行の高さは [`ROW`] より低くしない。帯が枠の高さに入りきらなければ、割り付けは枠より縦に長くなり（[`Plan::tall`]）、
+//!   画面が縦に送る。送った分だけ上へずらして、枠に入る所だけを残すのが [`Plan::scrolled`]。時刻の目盛りは、送っても枠の下の端に在る。
 use glossary_view_core::sheet::Sheet;
 
 use crate::map::{Rect, TITLE};
@@ -20,6 +22,9 @@ const GAP: f32 = 10.0;
 
 /// 下に取る、時刻の目盛りの高さ（px）。
 pub const AXIS: f32 = 26.0;
+
+/// 用語 1 つの行の高さの下の限り（px。隣の行の点と見分けられる高さ）。
+pub const ROW: f32 = 18.0;
 
 /// 帯の左右の端と、時間の端の間（px。端の点が帯からはみ出さないように）。
 const PAD: f32 = 22.0;
@@ -105,8 +110,12 @@ pub struct Plan {
     pub ticks: Vec<Tick>,
     /// 同じ時刻の点が 2 つ以上並ぶ所（左から）。
     pub spans: Vec<Span>,
-    /// 目盛りの字を置く高さ（px）。
+    /// 目盛りの字を置く高さ（px。縦に送っても変わらない）。
     pub axis: f32,
+    /// 割り付けの縦の長さ（px）。枠の高さより大きければ、その差だけ縦に送れる。
+    pub tall: f32,
+    /// 帯を描く所の下の端（px）。縦に送った時、これより下の帯と点は描かない（下は目盛りの所）。
+    pub floor: f32,
     /// 目盛りの字の細かさ。
     pub grain: Grain,
 }
@@ -229,9 +238,11 @@ impl Plan {
         let room = (height - 2.0 * MARGIN - AXIS).max(0.0);
         let gaps = GAP * (rows.len() - 1) as f32;
         let titles = TITLE * rows.len() as f32;
-        let each = ((room - gaps - titles) / total.max(1) as f32).max(0.0);
+        // 行の高さは、枠に収まる高さ。ただし [`ROW`] より低くしない（その時は、枠より縦に長くなる）。
+        let each = ((room - gaps - titles) / total.max(1) as f32).max(ROW);
         let mut plan = Self {
             axis: MARGIN + room + 6.0,
+            floor: MARGIN + room,
             ..Self::default()
         };
         // 用語ごとの行の高さと、用語の無い提案の行の高さ（帯ごと）。
@@ -258,6 +269,7 @@ impl Plan {
             }
             y += h + GAP;
         }
+        plan.tall = height.max(y - GAP + MARGIN + AXIS);
         let glossary_of = |term: usize| sheet.terms[term].glossary as usize;
         // 点: 版。
         for (n, step) in sheet.steps.iter().enumerate() {
@@ -365,6 +377,62 @@ impl Plan {
             }
         }
         plan
+    }
+
+    /// 縦に `scroll`（px）送った時に、枠に見える形。帯・行の線・点を上へずらし、枠の上と [`Plan::floor`] の下に出た物を外す
+    /// （帯は、見える所だけに切る。帯の名は、切った帯の頭に出る）。目盛りと、同じ時刻の線は動かない。
+    pub fn scrolled(&self, scroll: f32) -> Self {
+        let seen = |y: f32| (0.0..=self.floor).contains(&(y - scroll));
+        let lanes = self.lanes.iter().filter_map(|lane| {
+            let top = (lane.rect.y - scroll).max(0.0);
+            let bottom = (lane.rect.y + lane.rect.h - scroll).min(self.floor);
+            (bottom > top).then_some(Lane {
+                rect: Rect {
+                    y: top,
+                    h: bottom - top,
+                    ..lane.rect
+                },
+                ..*lane
+            })
+        });
+        let trails = self.trails.iter().filter(|t| seen(t.y)).map(|t| Trail {
+            y: t.y - scroll,
+            ..*t
+        });
+        let dots = self.dots.iter().filter(|d| seen(d.y)).map(|d| Dot {
+            y: d.y - scroll,
+            ..*d
+        });
+        Self {
+            lanes: lanes.collect(),
+            trails: trails.collect(),
+            dots: dots.collect(),
+            ticks: self.ticks.clone(),
+            spans: self.spans.clone(),
+            axis: self.axis,
+            tall: self.tall,
+            floor: self.floor,
+            grain: self.grain,
+        }
+    }
+
+    /// 縦に送れる長さ（px）。枠の高さ `height` に収まっていれば 0。
+    pub fn reach(&self, height: f32) -> f32 {
+        (self.tall - height).max(0.0)
+    }
+
+    /// 用語 `term` の行が枠に見えるようにする、縦の送り（px）。今の送り `scroll` で見えていれば、そのまま返す。
+    /// 見えていなければ、行が帯を描く所の真ん中に来る送り（送れる範囲 0〜`reach` の内）。行の無い用語なら、そのまま。
+    pub fn reveal(&self, term: usize, scroll: f32, reach: f32) -> f32 {
+        let Some(y) = self.dots.iter().find(|d| d.term == Some(term)).map(|d| d.y) else {
+            return scroll;
+        };
+        let at = y - scroll;
+        if (TITLE..=self.floor - ROW / 2.0).contains(&at) {
+            scroll
+        } else {
+            (y - self.floor / 2.0).clamp(0.0, reach.max(0.0))
+        }
     }
 
     /// 点（`x`・`y`）にいちばん近い点の用語（[`REACH`] より遠ければ、無い。用語の無い提案の点も、無い）。
@@ -655,6 +723,100 @@ pub(crate) mod tests {
         assert_eq!(plan.ticks[0].x, 400.0);
         assert_eq!(plan.grain, Grain::Second);
         assert_eq!(stamp(plan.ticks[0].at, plan.grain), "00:00:00");
+    }
+
+    /// 用語 0 と同じ用語集に、用語を 40 足した答え（版は 1 つずつ。帯 1 本に、行が 43 と、用語の無い提案の行 1 つ）。
+    fn crowded() -> Sheet {
+        let mut sheet = flowing();
+        for n in 0..40_u32 {
+            let mut term = sheet.terms[0].clone();
+            term.fqn = format!("example.more-{n:02}");
+            sheet.terms.push(term);
+            let mut step = sheet.steps[1].clone();
+            step.term = 3 + n;
+            sheet.steps.push(step);
+        }
+        sheet
+    }
+
+    #[test]
+    fn 枠に収まる時は_縦に送れず_送らない形は_元と同じ() {
+        let plan = Plan::of(&flowing(), 800.0, 600.0);
+        assert_eq!((plan.tall, plan.reach(600.0)), (600.0, 0.0));
+        assert_eq!(plan.floor, 600.0 - MARGIN - AXIS);
+        assert_eq!(plan.scrolled(0.0), plan);
+        assert_eq!(plan.reveal(2, 0.0, 0.0), 0.0);
+    }
+
+    #[test]
+    fn 行が多ければ_行の高さを保って_枠より縦に長くなる() {
+        let plan = Plan::of(&crowded(), 800.0, 300.0);
+        // 行 44 本が ROW ずつ。上と下の余白・帯の名・目盛りの高さを足した長さ。
+        let lane = TITLE + 44.0 * ROW;
+        assert_eq!(plan.lanes[0].rect.h, lane);
+        assert_eq!(plan.tall, MARGIN + lane + MARGIN + AXIS);
+        assert_eq!(plan.reach(300.0), plan.tall - 300.0);
+        // 隣の行との間は ROW。
+        let y = |term: usize| plan.dots.iter().find(|d| d.term == Some(term)).unwrap().y;
+        assert_eq!(y(1) - y(0), ROW);
+        // 目盛りと、同じ時刻の線は、枠の下の端に在る（縦の長さに依らない）。
+        assert_eq!(plan.axis, 300.0 - MARGIN - AXIS + 6.0);
+        assert!(plan.spans.iter().all(|s| s.y < 300.0));
+    }
+
+    #[test]
+    fn 縦に送ると_上へずれて_枠に入る所だけが残る() {
+        let plan = Plan::of(&crowded(), 800.0, 300.0);
+        let reach = plan.reach(300.0);
+        // 送る前: 帯は、目盛りの所の手前（floor）で切れる。点も、そこまで。
+        let top = plan.scrolled(0.0);
+        assert_eq!(top.lanes[0].rect.y, MARGIN);
+        assert_eq!(top.lanes[0].rect.y + top.lanes[0].rect.h, plan.floor);
+        assert!(top.dots.len() < plan.dots.len());
+        assert!(top.dots.iter().all(|d| d.y <= plan.floor));
+        assert!(top.trails.iter().all(|t| t.y <= plan.floor));
+        // いちばん下まで送る: 帯の下の端が floor に来て、頭は枠の上の端で切れる（帯の名は、そこに出る）。
+        let end = plan.scrolled(reach);
+        assert_eq!(end.lanes[0].rect.y, 0.0);
+        assert_eq!(end.lanes[0].rect.y + end.lanes[0].rect.h, plan.floor);
+        assert!(end.dots.iter().all(|d| (0.0..=plan.floor).contains(&d.y)));
+        // 用語の無い提案の行（帯のいちばん下）は、下まで送ると見える。送る前は見えない。
+        let waiting = |p: &Plan| p.dots.iter().any(|d| d.mark == Mark::Pending(1));
+        assert!(waiting(&end) && !waiting(&top));
+        // 目盛りと線は、送っても同じ。
+        assert_eq!(
+            (&end.ticks, &end.spans, end.axis),
+            (&plan.ticks, &plan.spans, plan.axis)
+        );
+        // 送った形でも、点の近くを押せば、その用語。
+        let last = end.dots.iter().rfind(|d| d.term.is_some()).unwrap();
+        assert_eq!(end.hit(last.x, last.y), last.term);
+    }
+
+    #[test]
+    fn 選んだ用語の行が見えなければ_見える所へ送る() {
+        let plan = Plan::of(&crowded(), 800.0, 300.0);
+        let reach = plan.reach(300.0);
+        let seen = |term: usize, scroll: f32| {
+            plan.scrolled(scroll)
+                .dots
+                .iter()
+                .any(|d| d.term == Some(term))
+        };
+        // 見えている行は、送らない。
+        assert!(seen(0, 0.0));
+        assert_eq!(plan.reveal(0, 0.0, reach), 0.0);
+        // 下の行（足した用語の終わり）は、送ると見える。送った所でもう 1 度聞いても、動かない。
+        let last = 42;
+        assert!(!seen(last, 0.0));
+        let to = plan.reveal(last, 0.0, reach);
+        assert!(to > 0.0 && to <= reach && seen(last, to));
+        assert_eq!(plan.reveal(last, to, reach), to);
+        // 下へ送った後に上の行を選ぶと、戻る。
+        assert!(!seen(0, reach));
+        assert!(seen(0, plan.reveal(0, reach, reach)));
+        // 行の無い用語（答えに無い番号）は、そのまま。
+        assert_eq!(plan.reveal(999, 7.0, reach), 7.0);
     }
 
     #[test]

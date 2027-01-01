@@ -312,7 +312,9 @@ pub fn flow_labels(
     hover: Option<usize>,
     lang: Lang,
 ) -> Vec<Label> {
-    let lanes = plan.lanes.iter().filter_map(|lane| {
+    // 縦に送って、名の高さより低く切れた帯には、名を出さない（隣の帯の名に重なる）。
+    let tall = |lane: &&crate::flow::Lane| lane.rect.h >= TITLE;
+    let lanes = plan.lanes.iter().filter(tall).filter_map(|lane| {
         Some(Label {
             name: sheet.glossaries.get(lane.glossary)?.display_name.clone(),
             kind: LabelKind::Isle,

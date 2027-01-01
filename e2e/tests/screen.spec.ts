@@ -284,6 +284,46 @@ test('流れは /api/flow を読み、版の上がりを点、承認待ちの提
   expect(problems).toEqual([]);
 });
 
+test('流れは、帯が枠に入りきらなければ、行の高さを保って縦に送れる（選んだ用語の行は、見える所へ送る）', async ({ page }) => {
+  const problems = collectProblems(page);
+  // 低い窓: 行 9 本（用語 8 つと、用語の無い提案の行）が、絵の枠に入りきらない。
+  await page.setViewportSize({ width: 1200, height: 260 });
+  await openReady(page, '/flow');
+  await expect(body(page)).toHaveAttribute('data-sheet', 'ready');
+  const reel = page.locator('#reel');
+  const sizes = async () => {
+    const frame = await reel.evaluate((e) => [e.clientHeight, e.scrollHeight, e.scrollTop]);
+    const data = await page.locator('body').evaluate((e) => [Number(e.dataset.tall), Number(e.dataset.reel)]);
+    return { frame: frame[0], long: frame[1], at: frame[2], tall: data[0], reel: data[1] };
+  };
+  const first = await sizes();
+  // 割り付けは枠より縦に長く、その長さだけ送れる。まだ送っていない。
+  expect(first.tall).toBeGreaterThan(first.frame);
+  expect(first.long).toBe(first.tall);
+  expect([first.at, first.reel]).toEqual([0, 0]);
+  // 上の帯（見本の庭）の名が、頭に出ている。目盛りは、下の端に在る。
+  await expect(page.locator('#labels .label.isle').first()).toHaveText('見本の庭');
+  const tick = (await page.locator('#labels .label.tick').first().boundingBox())!;
+  // wheel で下へ送る: 送った分だけ絵がずれ、下の帯の名が出る。目盛りは動かない。
+  const stage = (await page.locator('canvas#screen').boundingBox())!;
+  await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
+  await page.mouse.wheel(0, 1000);
+  await expect(body(page)).toHaveAttribute('data-reel', String(first.tall - first.frame));
+  await expect(page.locator('#labels .label.isle').last()).toHaveText('見本の台所');
+  expect((await page.locator('#labels .label.tick').first().boundingBox())!.y).toBe(tick.y);
+  // 上の帯の用語（畝）を横の一覧で選ぶ: その行が見える所へ戻り、版の字が出る。
+  await page.locator(`${group('example-garden')} .row`).first().locator('a.pick').click();
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-garden.bed');
+  await expect(body(page)).toHaveAttribute('data-reel', '0');
+  await expect(page.locator('#labels .label.on')).toHaveText(['0.1']);
+  // 下の帯の終わりの用語（こんろ）を選ぶ: 下へ送る。
+  await page.locator(`${group('example-kitchen')} .row`).last().locator('a.pick').click();
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-kitchen.stove');
+  expect((await sizes()).reel).toBeGreaterThan(0);
+  await expect(page.locator('#labels .label.on')).toHaveText(['0.1']);
+  expect(problems).toEqual([]);
+});
+
 test('英語のブラウザでは、字が英語になる', async ({ browser }) => {
   const context = await browser.newContext({ locale: 'en-US' });
   const page = await context.newPage();

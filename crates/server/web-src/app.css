@@ -261,7 +261,22 @@ body.screen {
   min-width: 0;
 }
 
+/* 絵の枠を入れる、縦に送れる入れ物。絵（canvas）は枠に貼り付いたまま（sticky）で、下の #more の高さの分だけ送れる
+   （高さは、画面が CSSOM で置く。流れで、帯が枠に入りきらない時だけ 0 より大きい）。送った分は、画面が絵をずらして描く。 */
+#reel {
+  position: absolute;
+  inset: 0;
+  overflow: hidden auto;
+}
+
+#reel:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+
 #screen {
+  position: sticky;
+  top: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -272,6 +287,12 @@ body[data-canvas="off"] #screen,
 body[data-canvas="lost"] #screen {
   visibility: hidden;
   position: absolute;
+}
+
+/* その間、絵の入れ物は pointer を受けない（下に出る訳の中の link を押せるように）。 */
+body[data-canvas="off"] #reel,
+body[data-canvas="lost"] #reel {
+  pointer-events: none;
 }
 
 #no-canvas {
