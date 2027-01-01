@@ -1,0 +1,96 @@
+// この repo（とその上の folder）で、roster でメンバーを起こしたときの設定。書いていない欄は既定のまま。
+{
+  // roster push が、push の前に流す確かめ（書き方は roster の docs-site の設定のページの「push の前の確かめ」）。
+  // CI（ci.yml の test と docs.yml）の中で手元で速く流せる物。試験と、依存の弱点・license の検査は CI に任せる。
+  "push": {
+    "checks": [
+      {
+        "name": "fmt",
+        "run": ["cargo", "fmt", "--all", "--check"],
+      },
+      {
+        "name": "clippy",
+        "run": ["cargo", "clippy", "--locked", "--all-targets", "--", "-D", "warnings"],
+      },
+      {
+        "name": "check-wording",
+        "run": ["ci/check-wording.sh"],
+      },
+      {
+        "name": "test-check-wording",
+        "run": ["ci/test-check-wording.sh"],
+      },
+      {
+        "name": "docs-only",
+        "run": ["ci/test-docs-only.sh"],
+      },
+      {
+        "name": "test-pull-image",
+        "run": ["ci/test-pull-image.sh"],
+      },
+      {
+        "name": "test-push-image",
+        "run": ["ci/test-push-image.sh"],
+      },
+      {
+        "name": "check-release-version",
+        "run": ["ci/test-check-release-version.sh"],
+      },
+      {
+        "name": "check-image-absent",
+        "run": ["ci/test-check-image-absent.sh"],
+      },
+      {
+        "name": "is-newest-release",
+        "run": ["ci/test-is-newest-release.sh"],
+      },
+      {
+        // mdbook は include の先が無くても exit 0 なので、ERROR・WARN の行が出たら落とす script で作る（docs.yml と同じ）。
+        "name": "docs-build",
+        "run": ["ci/docs-build.sh"],
+      },
+      {
+        "name": "test-docs-build",
+        "run": ["ci/test-docs-build.sh", "--with-mdbook"],
+      },
+    ],
+  },
+  "infra": {
+    // 用語集の画面のサーバー（glossary-view の container）。止めると、開いている画面と、用語の頁への link が出なくなる。
+    // data も volume も持たないので、起こし直しても失う物は無い。起こす・止める・版を上げるのは、ほかの -view と同じ
+    // 「TPM に相談」（guard: tpm。持ち主の project の DevOps Engineer メンバーだけが打てる）。
+    // 起こし方は docs の「動かす」（docs/src/run.md）: container の名は glossary-view・-p 127.0.0.1:8826:8826 だけ・volume 無し・-m 200M -c 1。
+    // roster の guard の当て方（roster の docs-site の設定のページの「環境の手続き」）のうち、要るところだけ:
+    // - 項目は命令の語で当てる。間に旗や値が挟まってもよい（container rm -f glossary-view・container stop -t 5 glossary-view も
+    //   container rm glossary-view・container stop glossary-view の項目で当たる）。container の命令の旗はそろえてから当てるので、
+    //   --name=glossary-view も --name glossary-view の項目で当たる。
+    // - 当てるのは命令の位置の語だけで、名は丸ごとの一致。--name glossary-view-x や、CI の試しの container の名
+    //   （smoke-glossary-view など）を的にする命令には当たらない。引用した引数・commit の文・探す字・here-document の本文に名を書いても止まらない。
+    // - 名を宣言した container（--name の項目）を的にする container の命令は、ここに書いていない動詞（exec・cp・commit・export など）でも
+    //   止まる。読むだけの logs・inspect・stats・ls は通る。
+    "glossary-view": {
+      "guard": "tpm",
+      // 持ち主の project（共有の環境は engineering）。
+      "owner": "engineering",
+      "match": [
+        "--name glossary-view",
+        "container start glossary-view",
+        "container stop glossary-view",
+        "container kill glossary-view",
+        "container delete glossary-view",
+        "container rm glossary-view",
+      ],
+      // host を起こし直した後に、HUMAN の roster setup が起こす container と、起こした後に確かめる URL
+      // （roster の docs-site の運用のページの「設定が宣言した container（段 8）」）。
+      // start の名は、上の match で guard に守られていること（roster setup が guard と同じ当て方で見て、守りの外の名は起こさない）。
+      "start": ["glossary-view"],
+      "healthz": "http://127.0.0.1:8826/healthz",
+      // roster setup が、この container の版と、この repo の vX.Y.Z の tag の最も新しい物を比べ、古ければ注と docs の頁を出す。
+      "version": {
+        "container": "glossary-view",
+        "docs": "https://uraitakahito.github.io/glossary-view/run.html#版を上げる",
+        "repo": "uraitakahito/glossary-view",
+      },
+    },
+  },
+}
