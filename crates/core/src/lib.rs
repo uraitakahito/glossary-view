@@ -3,8 +3,8 @@
 //! ここには、native でも WebAssembly でも build できる物だけを置く（HTTP・時計・file には触れない。今の時刻は、呼ぶ側が渡す）。
 //!
 //! - [`NAME`]・[`VERSION`]: 製品の名と版。
-//! - [`catalog`]: 読んだ用語集と用語の控えと、用語どうしの結び。
-//! - [`links`]: 用語の説明の中の link から、指す用語の名を拾う。
+//! - [`catalog`] は、読んだ用語集と用語の控えと、用語どうしの結び。
+//! - [`links`] は、用語の説明の中の link から、指す用語の名を拾う。
 pub mod catalog;
 pub mod links;
 
