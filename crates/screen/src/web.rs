@@ -10,7 +10,7 @@
 //! - 見方（星図・地図・流れ）は path で決まる。見方を替えるのは、上の帯の tab（ふつうの link。頁を開き直す）。
 //! - 描き直す: HTML の字（`page.rs`）と、canvas の絵（`gl.rs`。窓の大きさが替わった時も）。絵は、変わった時だけ描く（動かし続けない）。
 //! - 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-lang`・`data-view`・`data-canvas`・`data-sheet`・
-//!   `data-glossaries`・`data-terms`・`data-links`・`data-selected`・`data-stars`・`data-lines`・`data-islands`・`data-plots`・`data-lanes`・`data-steps`・`data-pending`・`data-quads`。ブラウザの試験が読む）。
+//!   `data-glossaries`・`data-terms`・`data-links`・`data-selected`・`data-stars`・`data-lines`・`data-islands`・`data-plots`・`data-lanes`・`data-steps`・`data-pending`・`data-tall`・`data-reel`・`data-quads`。ブラウザの試験が読む）。
 //!
 //! 聞き手（Closure）は、page の続く間ずっと要るので、`forget` で持ち続ける。
 use std::cell::RefCell;
@@ -19,7 +19,7 @@ use std::rc::Rc;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{Event, HtmlCanvasElement, MouseEvent};
+use web_sys::{Event, HtmlCanvasElement, HtmlElement, MouseEvent};
 
 use crate::flow::{self, Plan};
 use crate::gl::Painter;
@@ -41,6 +41,13 @@ struct Shell {
     hover: Option<usize>,
     /// 描いた四角の数。
     quads: usize,
+    /// 絵の枠を入れる、縦に送れる入れ物（`#reel`）と、その中で送れる長さを決める物（`#more`。高さを CSSOM で置く）。
+    reel: HtmlElement,
+    more: HtmlElement,
+    /// 流れで、行が見える所へ送り終えた用語（選んだ用語が替わった時に 1 度だけ送る。その後は、使う人が送った所のまま）。
+    shown: Option<usize>,
+    /// 流れの割り付けの縦の長さと、今の縦の送り（px。流れを描いた時だけ）。
+    reeled: Option<(f32, f32)>,
 }
 
 type Shared = Rc<RefCell<Shell>>;
@@ -69,6 +76,10 @@ pub fn start() -> Result<(), JsValue> {
         painter,
         hover: None,
         quads: 0,
+        reel: part(&doc, "reel")?,
+        more: part(&doc, "more")?,
+        shown: None,
+        reeled: None,
     }));
     render(&shell);
     reload(&shell);
@@ -91,6 +102,21 @@ pub fn start() -> Result<(), JsValue> {
     });
     window.add_event_listener_with_callback("resize", resize.as_ref().unchecked_ref())?;
     resize.forget();
+
+    // 縦に送った: 送った分だけずらして、絵を描き直す。pointer の下の点は替わるので、指すのをやめる（次に pointer が動いた時に引き直す）。
+    let reeled = Closure::<dyn FnMut()>::new({
+        let shell = shell.clone();
+        move || {
+            let mut shell = shell.borrow_mut();
+            shell.hover = None;
+            paint(&mut shell);
+        }
+    });
+    shell
+        .borrow()
+        .reel
+        .add_event_listener_with_callback("scroll", reeled.as_ref().unchecked_ref())?;
+    reeled.forget();
 
     // URL の `#` の後ろが替わった: その用語を選ぶ（空なら、選ぶのをやめる）。
     let picked = Closure::<dyn FnMut()>::new({
@@ -185,6 +211,14 @@ pub fn start() -> Result<(), JsValue> {
     Ok(())
 }
 
+/// 入口の HTML の要素（`#<id>`）。
+fn part(doc: &web_sys::Document, id: &str) -> Result<HtmlElement, JsValue> {
+    Ok(doc
+        .get_element_by_id(id)
+        .ok_or_else(|| JsValue::from_str(&format!("#{id} が無い")))?
+        .dyn_into()?)
+}
+
 /// `canvas` の描き手を作る。作れなければ、訳を console に出して `None`。
 fn new_painter(canvas: &HtmlCanvasElement) -> Option<Painter> {
     Painter::new(canvas.clone())
@@ -252,7 +286,9 @@ fn star_at(shell: &Shell, event: &MouseEvent) -> Option<usize> {
     match shell.screen.view {
         View::Stars => shell.screen.chart()?.hit(x, y, width, height),
         View::Map => Layout::of(shell.screen.sheet()?, width, height).hit(x, y),
-        View::Flow => Plan::of(shell.screen.sheet()?, width, height).hit(x, y),
+        View::Flow => Plan::of(shell.screen.sheet()?, width, height)
+            .scrolled(shell.reel.scroll_top() as f32)
+            .hit(x, y),
     }
 }
 
@@ -263,6 +299,7 @@ fn paint(shell: &mut Shell) {
     let stars_now = shell.screen.chart().map_or(0, |chart| chart.stars.len());
     shell.hover = shell.hover.filter(|n| *n < stars_now);
     let mut names = Vec::new();
+    shell.reeled = None;
     if let Some(painter) = &mut shell.painter {
         let (width, height) = painter.css_size();
         let quads = match (shell.screen.sheet(), shell.screen.chart()) {
@@ -278,6 +315,25 @@ fn paint(shell: &mut Shell) {
                 }
                 View::Flow => {
                     let plan = Plan::of(sheet, width, height);
+                    // 帯が枠に入りきらない分だけ、縦に送れるようにする。選んだ用語が替わったら、その行が見える所へ送る。
+                    let reach = plan.reach(height);
+                    if let Err(error) = shell
+                        .more
+                        .style()
+                        .set_property("height", &format!("{reach:.0}px"))
+                    {
+                        web_sys::console::warn_2(&JsValue::from_str("縦に送れない"), &error);
+                    }
+                    if picked != shell.shown {
+                        shell.shown = picked;
+                        if let Some(term) = picked {
+                            let to = plan.reveal(term, shell.reel.scroll_top() as f32, reach);
+                            shell.reel.set_scroll_top(to.round() as i32);
+                        }
+                    }
+                    let scroll = (shell.reel.scroll_top() as f32).clamp(0.0, reach);
+                    shell.reeled = Some((plan.tall, scroll));
+                    let plan = plan.scrolled(scroll);
                     names = flow_labels(sheet, &plan, picked, shell.hover, shell.screen.lang);
                     paint::flow(&plan, picked, shell.hover, |n| {
                         sheet.steps.get(n).is_some_and(|step| step.deleted)
@@ -343,6 +399,17 @@ fn write(shell: &Shell) {
         count(flows.map(|f| f.1)),
         count(flows.map(|f| f.2)),
     );
+    // 流れの縦の長さと、今の縦の送り（CSS の px）。
+    let (tall, reel) = (
+        shell
+            .reeled
+            .map(|r| format!("{:.0}", r.0))
+            .unwrap_or_default(),
+        shell
+            .reeled
+            .map(|r| format!("{:.0}", r.1))
+            .unwrap_or_default(),
+    );
     let data = body.dataset();
     for (name, value) in [
         ("lang", status.lang),
@@ -360,6 +427,8 @@ fn write(shell: &Shell) {
         ("lanes", lanes.as_str()),
         ("steps", steps.as_str()),
         ("pending", pending.as_str()),
+        ("tall", tall.as_str()),
+        ("reel", reel.as_str()),
         ("quads", quads.as_str()),
     ] {
         if let Err(error) = data.set(name, value) {
