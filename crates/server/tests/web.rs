@@ -1,4 +1,4 @@
-//! 頁と絵の画面が指す file を配るパス: `/app.css`・`/favicon.svg`・絵の画面の入口 `/stars`・`/map`・`/boot.js`・`/screen.js`・`/screen_bg.wasm`。
+//! 頁と絵の画面が指す file を配るパス: `/app.css`・`/favicon.svg`・絵の画面の入口 `/stars`・`/map`・`/flow`・`/boot.js`・`/screen.js`・`/screen_bg.wasm`。
 //! - どれも、決まった Content-Type・`Cache-Control: no-cache`・中身の写しの `ETag`（`If-None-Match` が合えば 304）。
 //! - `Accept-Encoding: gzip` の問いには gzip で返す。アクセス制御の層が断る答えは、そのまま。
 //! - `HEAD` の答えの header は、`GET` と同じ。
@@ -20,12 +20,13 @@ use serde_json::Value;
 use tower::ServiceExt;
 
 /// 配るパスと、その Content-Type。
-const ASSETS: [(&str, &str); 7] = [
+const ASSETS: [(&str, &str); 8] = [
     ("/app.css", "text/css; charset=utf-8"),
     // tab の印。無いと、ブラウザが /favicon.ico を取りに来て、console に 404 の誤りが出る。
     ("/favicon.svg", "image/svg+xml"),
     ("/stars", "text/html; charset=utf-8"),
     ("/map", "text/html; charset=utf-8"),
+    ("/flow", "text/html; charset=utf-8"),
     ("/boot.js", "text/javascript; charset=utf-8"),
     ("/screen.js", "text/javascript; charset=utf-8"),
     ("/screen_bg.wasm", "application/wasm"),
@@ -36,7 +37,7 @@ const NOT_BUILT: &str = "画面はまだ build されていません（ci/build-
 
 /// CSP が付くのは、HTML（絵の画面の入口）だけ。頁より広い、絵の画面の CSP。
 fn csp_of(path: &str) -> Option<&'static str> {
-    matches!(path, "/stars" | "/map").then_some(glossary_view::SCREEN_CSP)
+    matches!(path, "/stars" | "/map" | "/flow").then_some(glossary_view::SCREEN_CSP)
 }
 
 /// `/healthz` の `web` の欄（`built` か `placeholder`）。
@@ -133,11 +134,11 @@ async fn 配る道は_決まった_content_type_と_no_cache_と_etag_を付け_
             "{path}"
         );
     }
-    // 中身が違えば、ETag も違う（絵の画面の入口の `/stars` と `/map` だけは、同じ HTML なので同じ）。
+    // 中身が違えば、ETag も違う（絵の画面の入口の `/stars`・`/map`・`/flow` だけは、同じ HTML なので同じ）。
     let mut unique = etags.clone();
     unique.sort();
     unique.dedup();
-    assert_eq!(unique.len(), etags.len() - 1, "{etags:?}");
+    assert_eq!(unique.len(), etags.len() - 2, "{etags:?}");
 }
 
 #[tokio::test]
@@ -327,9 +328,11 @@ async fn gzip_の問いでも_守りの層が断る答えは_そのままの形(
 async fn 絵の画面の入口は_inline_の_script_と_style_を持たず_配る_file_だけを指す() {
     let app = app();
     let (_, _, body) = get(&app, "/stars").await;
-    // 地図の入口は、星図と同じ HTML（見方は、画面が path から決める）。
-    let (_, _, map) = get(&app, "/map").await;
-    assert_eq!(body, map);
+    // 地図と流れの入口は、星図と同じ HTML（見方は、画面が path から決める）。
+    for path in ["/map", "/flow"] {
+        let (_, _, other) = get(&app, path).await;
+        assert_eq!(body, other, "{path}");
+    }
     let html = String::from_utf8(body.to_vec()).unwrap();
     assert!(html.starts_with("<!doctype html>"), "{html}");
     assert!(html.contains("<title>glossary-view</title>"), "{html}");
@@ -360,7 +363,7 @@ async fn 絵の画面の入口は_inline_の_script_と_style_を持たず_配�
     let boot = String::from_utf8(boot.to_vec()).unwrap();
     assert!(boot.contains("from './screen.js'"), "{boot}");
     // 入口の path は、決めた物だけ。
-    for path in ["/stars/", "/stars/x", "/map/", "/flow"] {
+    for path in ["/stars/", "/stars/x", "/map/", "/flow/", "/river"] {
         let (status, _, _) = get(&app, path).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
     }

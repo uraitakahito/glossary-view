@@ -5,8 +5,12 @@
 //! 地図（[`map`]）: 用語集 1 つを島（淡い面）、用語 1 つを区画（面）にする。区画の色は新しさ（古い青から、新しい橙へ）。
 //! 区画を選ぶと、その区画と、結ばれた用語の区画を明るくし、ほかを暗くする。
 //!
+//! 流れ（[`flow`]）: 用語集 1 つを帯（淡い面）、版 1 つを丸い光、承認待ちの提案 1 つを大きな光にする。
+//! 用語の行には細い線を引く。色は用語集ごと（承認待ちの提案は、決まった明るい色）。
+//!
 //! 星図（[`stars`]）: 用語 1 つを丸い光（星）1 つ、結びを細い帯（線）1 本にする。色は用語集ごと。指される数の多い星ほど
 //! 大きく明るい。星を選ぶと、その星と、結ばれた星と線を明るくし、ほかを暗くする。絵は動かさない（変わった時だけ描く）。
+use crate::flow::{Mark, Plan};
 use crate::map::{Layout, Rect};
 use crate::stars::Chart;
 
@@ -148,6 +152,91 @@ pub fn map(
     quads
 }
 
+/// 承認待ちの提案の光の色。style の file の凡例（`.legend .wait`）と同じ色。
+pub const WAITING: [f32; 3] = [1.0, 0.86, 0.42];
+
+/// 流れの点の光の大きさ（四角の半分の幅。px）: 版と、承認待ちの提案。
+const STEP: f32 = 13.0;
+const WAIT: f32 = 24.0;
+
+/// 丸い光。
+fn orb(x: f32, y: f32, half: f32, color: Color) -> Quad {
+    Quad {
+        x,
+        y,
+        half_w: half,
+        half_h: half,
+        turn: 0.0,
+        color,
+        shape: Shape::Orb,
+        pulse: false,
+    }
+}
+
+/// 流れ。`picked` は選んだ用語、`hover` は pointer の下の用語。`deleted(n)` は、版 `n`（答えの `steps` の中の番号）が消した版か。
+/// 帯・用語の行の線・版・承認待ちの提案の順に並べる。
+pub fn flow(
+    plan: &Plan,
+    picked: Option<usize>,
+    hover: Option<usize>,
+    deleted: impl Fn(usize) -> bool,
+) -> Vec<Quad> {
+    let hue = |glossary: usize| HUES[glossary % HUES.len()];
+    // 選んだ用語の物は明るく、ほかは暗く。
+    let lit = |term: Option<usize>, plain: f32| match picked {
+        None => plain,
+        Some(p) if term == Some(p) => 1.0,
+        Some(_) => plain * 0.3,
+    };
+    let mut quads = Vec::with_capacity(plan.lanes.len() + plan.trails.len() + plan.dots.len() * 2);
+    quads.extend(plan.lanes.iter().map(|lane| tile(lane.rect, ISLAND)));
+    for trail in &plan.trails {
+        if trail.to <= trail.from {
+            continue;
+        }
+        quads.push(Quad {
+            x: (trail.from + trail.to) / 2.0,
+            y: trail.y,
+            half_w: (trail.to - trail.from) / 2.0,
+            half_h: 1.5,
+            turn: 0.0,
+            color: dim(hue(trail.glossary), lit(Some(trail.term), 0.35)),
+            shape: Shape::Bar,
+            pulse: false,
+        });
+    }
+    for dot in &plan.dots {
+        let grow = if dot.term.is_some() && dot.term == hover {
+            1.25
+        } else {
+            1.0
+        };
+        match dot.mark {
+            Mark::Step(n) => {
+                // 消した版は、色を抜く。
+                let color = if deleted(n) {
+                    [0.6, 0.6, 0.65, 1.0]
+                } else {
+                    hue(dot.glossary)
+                };
+                quads.push(orb(
+                    dot.x,
+                    dot.y,
+                    STEP * grow,
+                    dim(color, lit(dot.term, 0.85)),
+                ));
+            }
+            Mark::Pending(_) => {
+                let [r, g, b] = WAITING;
+                let alpha = lit(dot.term, 0.9);
+                quads.push(orb(dot.x, dot.y, WAIT * grow, [r, g, b, alpha * 0.6]));
+                quads.push(orb(dot.x, dot.y, STEP * grow, [r, g, b, alpha]));
+            }
+        }
+    }
+    quads
+}
+
 /// 選んだ星に重ねる光の色。
 const PICKED: Color = [1.0, 1.0, 1.0, 0.55];
 
@@ -232,6 +321,36 @@ mod tests {
 
     use super::*;
     use crate::state::tests::sheet;
+
+    #[test]
+    fn 流れは_帯と線と点を並べ_選んだ用語を明るくする() {
+        use crate::flow::tests::flowing;
+        let sheet = flowing();
+        let plan = Plan::of(&sheet, 800.0, 600.0);
+        let deleted = |n: usize| sheet.steps[n].deleted;
+        let quads = flow(&plan, None, None, deleted);
+        // 帯 1・線 2（点が 2 つ在る用語 0 と、提案の在る用語 2）・版 4・提案 2（光を 2 つずつ）。
+        assert_eq!(quads.len(), 1 + 2 + 4 + 2 * 2);
+        assert_eq!(quads[0].shape, Shape::Tile);
+        assert!(quads[1..3].iter().all(|q| q.shape == Shape::Bar));
+        assert!(quads[3..].iter().all(|q| q.shape == Shape::Orb));
+        // 版は用語集の色、提案は決まった色。
+        assert_eq!(&quads[3].color[..3], &HUES[1][..3]);
+        assert_eq!(&quads[7].color[..3], &WAITING);
+        // 用語 0 を選ぶと、その版は明るく、ほかは暗い。
+        let picked = flow(&plan, Some(0), None, deleted);
+        assert_eq!(picked.len(), quads.len());
+        assert_eq!(picked[3].color[3], 1.0);
+        assert!(picked[5].color[3] < quads[5].color[3]);
+        // pointer の下の用語の点は、大きい。
+        let hover = flow(&plan, None, Some(1), deleted);
+        assert!(hover[5].half_w > quads[5].half_w);
+        assert_eq!(hover[3].half_w, quads[3].half_w);
+        // 消した版は、色を抜く。
+        let gone = flow(&plan, None, None, |n| n == 0);
+        assert_ne!(&gone[3].color[..3], &HUES[1][..3]);
+        assert!(flow(&Plan::default(), None, None, |_| false).is_empty());
+    }
 
     #[test]
     fn 四角_1_つは_頂点_6_つ() {

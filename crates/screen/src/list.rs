@@ -2,10 +2,11 @@
 //! ブラウザには触れない（native で試験する）。
 use glossary_view_core::sheet::{Sheet, SheetTerm};
 
+use crate::flow::{Mark, Plan, stamp, when};
 use crate::map::{Layout, TITLE};
 use crate::paint::HUES;
 use crate::stars::Chart;
-use crate::words::{Lang, t, t_with};
+use crate::words::{Lang, find, t, t_with};
 
 /// 用語集 1 つの節。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -96,6 +97,17 @@ pub struct Detail {
     /// この用語が指す用語・この用語を指す用語。
     pub points_to: Vec<Tie>,
     pub pointed_by: Vec<Tie>,
+    /// 版の履歴（新しい順。答えに版の上がりが在る時だけ）と、この用語への承認待ちの提案。
+    pub versions: Vec<Version>,
+    pub waiting: Vec<String>,
+}
+
+/// 版 1 つの字。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Version {
+    pub version: String,
+    /// できた時刻（UTC）と、でき方。
+    pub note: String,
 }
 
 /// 結ばれた用語 1 つ。
@@ -107,7 +119,7 @@ pub struct Tie {
 }
 
 /// 用語 `picked`（答えの `terms` の中の番号）の字。
-pub fn detail(sheet: &Sheet, chart: &Chart, picked: usize) -> Option<Detail> {
+pub fn detail(sheet: &Sheet, chart: &Chart, picked: usize, lang: Lang) -> Option<Detail> {
     let term = sheet.terms.get(picked)?;
     let ties = |stars: Vec<usize>| -> Vec<Tie> {
         stars
@@ -132,7 +144,82 @@ pub fn detail(sheet: &Sheet, chart: &Chart, picked: usize) -> Option<Detail> {
         href: page(term),
         points_to: ties(chart.points_to(picked)),
         pointed_by: ties(chart.pointed_by(picked)),
+        versions: sheet
+            .steps
+            .iter()
+            .rev()
+            .filter(|step| step.term as usize == picked)
+            .map(|step| {
+                let how = if step.deleted {
+                    t(lang, "step-deleted").to_owned()
+                } else {
+                    named(lang, "source-", &step.source)
+                };
+                Version {
+                    version: step.version.clone(),
+                    note: [when(step.at), how]
+                        .into_iter()
+                        .filter(|part| !part.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" · "),
+                }
+            })
+            .collect(),
+        waiting: sheet
+            .pending
+            .iter()
+            .filter(|pending| pending.term.map(|t| t as usize) == Some(picked))
+            .map(|pending| {
+                format!(
+                    "{} · {}",
+                    named(lang, "kind-", &pending.kind),
+                    when(pending.at)
+                )
+            })
+            .collect(),
     })
+}
+
+/// 読む先の字（版のでき方・提案の種類）の、画面の字。知らない字は、そのまま出す。
+fn named(lang: Lang, prefix: &str, raw: &str) -> String {
+    find(lang, &format!("{prefix}{raw}"))
+        .unwrap_or(raw)
+        .to_owned()
+}
+
+/// 承認待ちの提案 1 つの字（流れの一覧の頭に出す）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wait {
+    /// 用語集の表示名と、用語の表示名（今の用語に無い用語・用語集への提案では無い）。
+    pub glossary: String,
+    pub term: Option<String>,
+    /// 流れでその用語を選ぶ link（用語が在る時）。
+    pub pick: Option<String>,
+    /// 提案の種類と、出した時刻（UTC）。
+    pub kind: String,
+    pub at: String,
+}
+
+/// 承認待ちの提案（出した時刻の順）。
+pub fn waits(sheet: &Sheet, lang: Lang) -> Vec<Wait> {
+    sheet
+        .pending
+        .iter()
+        .map(|pending| {
+            let term = pending.term.and_then(|t| sheet.terms.get(t as usize));
+            Wait {
+                glossary: sheet
+                    .glossaries
+                    .get(pending.glossary as usize)
+                    .map(|g| g.display_name.clone())
+                    .unwrap_or_default(),
+                term: term.map(|term| term.display_name.clone()),
+                pick: term.map(pick),
+                kind: named(lang, "kind-", &pending.kind),
+                at: when(pending.at),
+            }
+        })
+        .collect()
 }
 
 /// 絵の上に出す名の種類。
@@ -142,8 +229,10 @@ pub enum LabelKind {
     Star,
     /// 区画の名（区画の真ん中に置く）。
     Plot,
-    /// 島の名（用語集の名。島の頭の帯に、左をそろえて置く）。
+    /// 島の名（用語集の名。島の頭の帯に、左をそろえて置く）。流れの帯の名も同じ。
     Isle,
+    /// 流れの時刻の目盛り（下の端に、真ん中をそろえて置く）。
+    Tick,
 }
 
 impl LabelKind {
@@ -153,6 +242,7 @@ impl LabelKind {
             Self::Star => "label",
             Self::Plot => "label plot",
             Self::Isle => "label isle",
+            Self::Tick => "label tick",
         }
     }
 }
@@ -212,6 +302,72 @@ pub fn map_labels(
         })
     });
     isles.chain(plots).collect()
+}
+
+/// 流れの上に出す字: 帯の名（用語集の表示名）・時刻の目盛り・選んだ用語の版（点の下）・pointer の下の用語の名（いちばん新しい点の下）。
+pub fn flow_labels(
+    sheet: &Sheet,
+    plan: &Plan,
+    picked: Option<usize>,
+    hover: Option<usize>,
+    lang: Lang,
+) -> Vec<Label> {
+    let lanes = plan.lanes.iter().filter_map(|lane| {
+        Some(Label {
+            name: sheet.glossaries.get(lane.glossary)?.display_name.clone(),
+            kind: LabelKind::Isle,
+            x: lane.rect.x + 8.0,
+            y: lane.rect.y + (TITLE - 18.0) / 2.0,
+            gap: 0.0,
+            width: Some((lane.rect.w - 16.0).max(0.0)),
+            picked: false,
+        })
+    });
+    let ticks = plan.ticks.iter().map(|tick| Label {
+        name: stamp(tick.at, plan.fine),
+        kind: LabelKind::Tick,
+        x: tick.x,
+        y: plan.axis,
+        gap: 0.0,
+        width: None,
+        picked: false,
+    });
+    let under = |name: String, x: f32, y: f32, picked: bool| Label {
+        name,
+        kind: LabelKind::Star,
+        x,
+        y,
+        gap: 8.0,
+        width: None,
+        picked,
+    };
+    // 選んだ用語の点: 版の字か、「承認待ち」。
+    let marks = plan
+        .dots
+        .iter()
+        .filter(move |dot| picked.is_some() && dot.term == picked)
+        .filter_map(move |dot| {
+            let name = match dot.mark {
+                Mark::Step(n) => sheet.steps.get(n)?.version.clone(),
+                Mark::Pending(_) => t(lang, "waiting").to_owned(),
+            };
+            Some(under(name, dot.x, dot.y, true))
+        });
+    // pointer の下の用語（選んだ用語でなければ）: いちばん新しい点の下に、用語の名。
+    let pointed = hover.filter(|h| Some(*h) != picked).and_then(|h| {
+        let dot = plan
+            .dots
+            .iter()
+            .filter(|dot| dot.term == Some(h))
+            .max_by(|a, b| a.x.total_cmp(&b.x))?;
+        Some(under(
+            sheet.terms.get(h)?.display_name.clone(),
+            dot.x,
+            dot.y,
+            false,
+        ))
+    });
+    lanes.chain(ticks).chain(marks).chain(pointed).collect()
 }
 
 /// 名を出す星の数の上限（選んでいない時）。
@@ -346,7 +502,7 @@ mod tests {
     fn 選んだ用語の字は_説明と_結ばれた用語を持つ() {
         // 甲 → 乙、丙 → 甲。
         let (sheet, chart) = (sheet(), Chart::of(&sheet()));
-        let detail = detail(&sheet, &chart, 0).unwrap();
+        let detail = detail(&sheet, &chart, 0, Lang::Ja).unwrap();
         assert_eq!(
             (
                 detail.fqn.as_str(),
@@ -366,7 +522,92 @@ mod tests {
         };
         assert_eq!(detail.points_to, [tie("見本の乙", "#example.beta")]);
         assert_eq!(detail.pointed_by, [tie("見本の丙", "#example.gamma")]);
-        assert_eq!(super::detail(&sheet, &chart, 9), None);
+        assert_eq!(super::detail(&sheet, &chart, 9, Lang::Ja), None);
+        // 版の上がりの無い答え（星図・地図）では、版の履歴は無い。
+        assert!(detail.versions.is_empty() && detail.waiting.is_empty());
+    }
+
+    #[test]
+    fn 流れの答えでは_選んだ用語の字に_版の履歴と承認待ちの提案が付く() {
+        use crate::flow::tests::flowing;
+        let (sheet, chart) = (flowing(), Chart::of(&flowing()));
+        let version = |version: &str, note: &str| Version {
+            version: version.to_owned(),
+            note: note.to_owned(),
+        };
+        // 新しい順。でき方の字は、画面の字にする。
+        let alpha = detail(&sheet, &chart, 0, Lang::Ja).unwrap();
+        assert_eq!(
+            alpha.versions,
+            [
+                version("0.1", "2026-12-26 00:00 UTC · 取り込み"),
+                version("0.0", "2026-12-20 00:00 UTC · 取り込み"),
+            ]
+        );
+        assert!(alpha.waiting.is_empty());
+        let gamma = detail(&sheet, &chart, 2, Lang::En).unwrap();
+        assert_eq!(
+            gamma.versions,
+            [version("0.1", "2026-12-26 00:00 UTC · import")]
+        );
+        assert_eq!(gamma.waiting, ["Edit · 2026-12-28 00:00 UTC"]);
+        // 一覧の頭の、承認待ちの提案（用語の無い提案は、選ぶ link を持たない）。
+        let waits = waits(&sheet, Lang::Ja);
+        assert_eq!(waits.len(), 2);
+        assert_eq!(
+            (
+                waits[0].glossary.as_str(),
+                waits[0].term.as_deref(),
+                waits[0].pick.as_deref()
+            ),
+            ("見本", Some("見本の丙"), Some("#example.gamma"))
+        );
+        assert_eq!(
+            (waits[0].kind.as_str(), waits[0].at.as_str()),
+            ("直し", "2026-12-28 00:00 UTC")
+        );
+        assert_eq!(
+            (waits[1].term.as_deref(), waits[1].pick.as_deref()),
+            (None, None)
+        );
+        assert_eq!(waits[1].kind, "新しい用語");
+        // 知らない種類は、そのまま出す。
+        let mut odd = sheet.clone();
+        odd.pending[0].kind = "term_merge".to_owned();
+        assert_eq!(super::waits(&odd, Lang::Ja)[0].kind, "term_merge");
+    }
+
+    #[test]
+    fn 流れの字は_帯の名と目盛りと_選んだ用語の版() {
+        use crate::flow::tests::flowing;
+        let sheet = flowing();
+        let plan = Plan::of(&sheet, 800.0, 600.0);
+        let names = |picked, hover| -> Vec<(String, LabelKind, bool)> {
+            flow_labels(&sheet, &plan, picked, hover, Lang::Ja)
+                .into_iter()
+                .map(|l| (l.name, l.kind, l.picked))
+                .collect()
+        };
+        let plain = names(None, None);
+        assert_eq!(plain.len(), 1 + 5);
+        assert_eq!(plain[0], ("見本".to_owned(), LabelKind::Isle, false));
+        assert_eq!(plain[1], ("2026-12-20".to_owned(), LabelKind::Tick, false));
+        assert_eq!(plain[5].0, "2026-12-30");
+        // 用語 2 を選ぶ: 版 1 つと、承認待ちの提案 1 つ。
+        let picked = names(Some(2), None);
+        assert_eq!(
+            picked[6..],
+            [
+                ("0.1".to_owned(), LabelKind::Star, true),
+                ("承認待ち".to_owned(), LabelKind::Star, true),
+            ]
+        );
+        // pointer の下の用語の名（選んだ用語には重ねない）。
+        assert_eq!(
+            names(None, Some(0))[6],
+            ("見本の甲".to_owned(), LabelKind::Star, false)
+        );
+        assert_eq!(names(Some(0), Some(0)).len(), 6 + 2);
     }
 
     #[test]

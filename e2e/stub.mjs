@@ -4,6 +4,9 @@
 //   GET /api/glossaries                用語集 3 つ（1 つは用語が無い）
 //   GET /api/glossaries/<名>/terms     その用語集の用語（合わせて 8 つ。説明の中の link で、7 本の結び。今の版になった時刻は、
 //                                      「なべ」がいちばん古く、「垣根」がいちばん新しい）
+//   GET /api/glossaries/<名>/terms/<名>/revisions
+//                                      その用語の版の履歴（新しい順。「垣根」だけ版が 2 つ、ほかは 1 つ。合わせて 9 つ）
+//   GET /api/proposals                 提案 3 つ（承認待ち 2 つ: 「やかん」の直しと、新しい用語。承認済み 1 つ）。引数 status で絞る
 // 一覧は、引数 maxResults と nextToken（次の物の番号の字）で 1 ページずつ返す。
 // 本物と同じく、Host が 127.0.0.1・localhost（port は問わない）でない要求は 403 で断る。
 //   STUB_LISTEN  待ち受ける所（既定は 127.0.0.1:0。取れた port を、起きた行 `listen=127.0.0.1:<port>` に出す）
@@ -19,11 +22,11 @@ const GLOSSARIES = [
   glossary('example-empty', '見本の空', '作り物の用語集。用語はまだ無い。'),
 ];
 
-const term = (fqn, displayName, description, synonyms = [], updatedAt = UPDATED) => {
+const term = (fqn, displayName, description, synonyms = [], updatedAt = UPDATED, version = '0.1') => {
   const [glossaryName, name] = fqn.split('.');
   return {
     fullyQualifiedName: fqn, glossary: glossaryName, name, displayName, description, synonyms,
-    status: 'Approved', version: '0.1', updatedAt,
+    status: 'Approved', version, updatedAt,
   };
 };
 const TERMS = [
@@ -34,7 +37,25 @@ const TERMS = [
   term('example-kitchen.herb', '香草', '料理に足す草。[庭の畝](/glossary/example-garden.bed) で育てる。'),
   term('example-garden.bed', '畝', '土を盛った列。[じょうろ](/glossary/example-garden.watering-can) で水をやる。'),
   term('example-garden.watering-can', 'じょうろ', '水をやる道具。[やかん](/glossary/example-kitchen.kettle) に形が似ている。'),
-  term('example-garden.fence', '垣根', '庭を囲う物。ほかの用語への link は無い。', [], '2026-12-30T00:00:00Z'),
+  term('example-garden.fence', '垣根', '庭を囲う物。ほかの用語への link は無い。', [], '2026-12-30T00:00:00Z', '0.2'),
+];
+
+/** 用語の版の履歴（新しい順）。今の版と、「垣根」だけは、その前の版。 */
+function revisions(now) {
+  const { updatedAt, ...fields } = now;
+  const all = [{ ...fields, deleted: false, source: now.version === '0.1' ? 'import' : 'proposal', createdAt: updatedAt }];
+  if (now.version !== '0.1') all.push({ ...fields, version: '0.1', deleted: false, source: 'import', createdAt: UPDATED });
+  return all;
+}
+
+const proposal = (id, glossaryName, name, kind, status, createdAt) => ({
+  id, glossary: glossaryName, term: name, kind, status, createdAt, reason: '作り物の訳。',
+  proposer: { subject: 'sample', username: 'sample', issuer: 'http://127.0.0.1' },
+});
+const PROPOSALS = [
+  proposal('00000000-0000-4000-8000-000000000003', 'example-garden', 'hose', 'term_create', 'pending', '2027-01-03T00:00:00Z'),
+  proposal('00000000-0000-4000-8000-000000000002', 'example-kitchen', 'kettle', 'term_update', 'pending', '2027-01-02T00:00:00Z'),
+  proposal('00000000-0000-4000-8000-000000000001', 'example-garden', 'fence', 'term_update', 'approved', '2026-12-29T00:00:00Z'),
 ];
 
 function send(response, status, body, kind) {
@@ -76,6 +97,16 @@ const server = createServer((request, response) => {
   if (terms) {
     if (!GLOSSARIES.some((g) => g.name === terms[1])) return error(response, 404, 'NotFound', '無い用語集');
     return page(response, url, 'terms', TERMS.filter((t) => t.glossary === terms[1]));
+  }
+  const history = /^\/api\/glossaries\/([a-z0-9-]+)\/terms\/([a-z0-9-]+)\/revisions$/.exec(url.pathname);
+  if (history) {
+    const now = TERMS.find((t) => t.glossary === history[1] && t.name === history[2]);
+    if (!now) return error(response, 404, 'NotFound', '無い用語');
+    return page(response, url, 'revisions', revisions(now));
+  }
+  if (url.pathname === '/api/proposals') {
+    const status = url.searchParams.get('status');
+    return page(response, url, 'proposals', PROPOSALS.filter((p) => !status || p.status === status));
   }
   return error(response, 404, 'NotFound', '無いパス');
 });

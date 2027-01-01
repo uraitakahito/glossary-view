@@ -256,6 +256,7 @@ mod tests {
                 .collect(),
             links: Vec::new(),
             stale: None,
+            ..Sheet::default()
         };
         sheet.terms.sort_by(|a, b| a.fqn.cmp(&b.fqn));
         sheet

@@ -9,7 +9,8 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{Document, Element, HtmlElement};
 
-use crate::list::{Detail, Group, Label, Tie, detail, groups};
+use crate::flow;
+use crate::list::{Detail, Group, Label, Tie, Wait, detail, groups, waits};
 use crate::state::{Canvas, Screen, View};
 use crate::words::{t, t_with};
 
@@ -87,7 +88,7 @@ impl Page {
         self.list.set_text_content(None);
         if let Some(sheet) = screen.sheet() {
             let picked = screen.selected();
-            match picked.and_then(|n| detail(sheet, screen.chart()?, n)) {
+            match picked.and_then(|n| detail(sheet, screen.chart()?, n, lang)) {
                 Some(detail) => self.detail(&detail, screen)?,
                 None if !sheet.terms.is_empty() => {
                     self.add(&self.list, "p", "hint", t(lang, screen.view.hint()))?;
@@ -96,6 +97,13 @@ impl Page {
             }
             if screen.view == View::Map && !sheet.terms.is_empty() {
                 self.legend(screen)?;
+            }
+            if screen.view == View::Flow {
+                let (_, steps, pending) = flow::counts(sheet);
+                if steps + pending > 0 {
+                    self.flow_legend(screen, steps, pending)?;
+                }
+                self.waits(&waits(sheet, lang), screen)?;
             }
             let groups = groups(sheet, picked, lang);
             if groups.is_empty() {
@@ -190,6 +198,57 @@ impl Page {
         Ok(())
     }
 
+    /// 流れの点の見方と、数（版・承認待ちの提案）。
+    fn flow_legend(&self, screen: &Screen, steps: usize, pending: usize) -> Result<(), JsValue> {
+        let lang = screen.lang;
+        let legend = self.add(&self.list, "p", "legend", "")?;
+        legend.set_attribute("aria-label", t(lang, "legend-flow"))?;
+        for (class, key, count) in [
+            ("step", "legend-step", steps),
+            ("wait", "legend-wait", pending),
+        ] {
+            let item = self.add(&legend, "span", class, "")?;
+            self.add(&item, "span", "dot", "")?;
+            self.add(
+                &item,
+                "span",
+                "",
+                &t_with(lang, key, &[("count", &count.to_string())]),
+            )?;
+        }
+        Ok(())
+    }
+
+    /// 承認待ちの提案の並び（無ければ、何も置かない）。
+    fn waits(&self, waits: &[Wait], screen: &Screen) -> Result<(), JsValue> {
+        if waits.is_empty() {
+            return Ok(());
+        }
+        let lang = screen.lang;
+        let section = self.add(&self.list, "section", "waits", "")?;
+        self.add(&section, "h2", "", t(lang, "waits"))?;
+        let list = self.add(&section, "ul", "", "")?;
+        for wait in waits {
+            let item = self.add(&list, "li", "", "")?;
+            match (&wait.term, &wait.pick) {
+                (Some(term), Some(pick)) => {
+                    let link = self.add(&item, "a", "name", term)?;
+                    link.set_attribute("href", pick)?;
+                }
+                _ => {
+                    self.add(&item, "span", "name", t(lang, "wait-new"))?;
+                }
+            }
+            self.add(
+                &item,
+                "span",
+                "sub",
+                &format!("{} · {} · {}", wait.glossary, wait.kind, wait.at),
+            )?;
+        }
+        Ok(())
+    }
+
     /// 選んだ用語の説明と結び（一覧の頭）。
     fn detail(&self, detail: &Detail, screen: &Screen) -> Result<(), JsValue> {
         let lang = screen.lang;
@@ -223,7 +282,25 @@ impl Page {
             "pointed-by",
             t(lang, "detail-pointed-by"),
             &detail.pointed_by,
-        )
+        )?;
+        // 流れ: この用語への承認待ちの提案と、版の履歴（新しい順）。
+        if !detail.waiting.is_empty() {
+            self.add(&section, "h3", "", t(lang, "detail-waiting"))?;
+            let list = self.add(&section, "ul", "waiting", "")?;
+            for line in &detail.waiting {
+                self.add(&list, "li", "", line)?;
+            }
+        }
+        if !detail.versions.is_empty() {
+            self.add(&section, "h3", "", t(lang, "detail-versions"))?;
+            let list = self.add(&section, "ul", "versions", "")?;
+            for version in &detail.versions {
+                let item = self.add(&list, "li", "", "")?;
+                self.add(&item, "code", "", &version.version)?;
+                self.add(&item, "span", "", &version.note)?;
+            }
+        }
+        Ok(())
     }
 
     /// 結ばれた用語の並び（無ければ、何も置かない）。

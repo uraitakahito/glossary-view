@@ -1,5 +1,5 @@
 //! 画面の状態: 見方・読みの頼みと答え・`document.body` の `data-` の欄に書く字。ブラウザには触れない（native で試験する）。
-use glossary_view_core::sheet::{Refusal, Sheet};
+use glossary_view_core::sheet::{API, FLOW_API, Refusal, Sheet};
 
 use crate::stars::Chart;
 use crate::words::{Lang, t, t_with};
@@ -19,17 +19,20 @@ pub enum View {
     Stars,
     /// 地図。
     Map,
+    /// 流れ。
+    Flow,
 }
 
 impl View {
     /// tab に並ぶ順。
-    pub const ALL: [Self; 2] = [Self::Stars, Self::Map];
+    pub const ALL: [Self; 3] = [Self::Stars, Self::Map, Self::Flow];
 
     /// id（`data-view` に書く）。
     pub fn id(self) -> &'static str {
         match self {
             Self::Stars => "stars",
             Self::Map => "map",
+            Self::Flow => "flow",
         }
     }
 
@@ -37,6 +40,7 @@ impl View {
         match self {
             Self::Stars => "/stars",
             Self::Map => "/map",
+            Self::Flow => "/flow",
         }
     }
 
@@ -45,6 +49,7 @@ impl View {
         match self {
             Self::Stars => "view-stars",
             Self::Map => "view-map",
+            Self::Flow => "view-flow",
         }
     }
 
@@ -53,6 +58,7 @@ impl View {
         match self {
             Self::Stars => "canvas-label-stars",
             Self::Map => "canvas-label-map",
+            Self::Flow => "canvas-label-flow",
         }
     }
 
@@ -61,6 +67,15 @@ impl View {
         match self {
             Self::Stars => "hint-stars",
             Self::Map => "hint-map",
+            Self::Flow => "hint-flow",
+        }
+    }
+
+    /// 読む道。流れだけは、版の上がりと承認待ちの提案を足した答えを読む。
+    pub fn api(self) -> &'static str {
+        match self {
+            Self::Stars | Self::Map => API,
+            Self::Flow => FLOW_API,
         }
     }
 
@@ -325,6 +340,7 @@ pub(crate) mod tests {
             ],
             links: vec![[0, 1], [2, 0]],
             stale: None,
+            ..Sheet::default()
         }
     }
 

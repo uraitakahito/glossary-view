@@ -1,7 +1,7 @@
 // 画面を、本物の glossary-view-server を相手に、作り物の上流（stub.mjs。用語集 3 つ・用語 8 つ・結び 7 本）を読ませて、
 // 本物のブラウザで開く。
 // - 一覧と用語の頁は、server が組んだ HTML。script は持たない。
-// - 絵の画面（/stars・/map）の字は HTML なので、一覧の行は DOM の要素として引ける。絵は canvas（WebGL2）なので、画面が
+// - 絵の画面（/stars・/map・/flow）の字は HTML なので、一覧の行は DOM の要素として引ける。絵は canvas（WebGL2）なので、画面が
 //   `document.body` に書く `data-` の欄（crates/screen/src/web.rs の write）を見る。
 import { expect, test } from '@playwright/test';
 import { body, collectProblems, openReady } from './helpers';
@@ -21,6 +21,7 @@ test('一覧の頁は script 無しで出て、用語の頁と、説明の中の
   // 用語の頁から、星図でその用語を選んで開ける。
   await expect(page.locator('a.on-stars')).toHaveAttribute('href', '/stars#example-kitchen.kettle');
   await expect(page.locator('a.on-map')).toHaveAttribute('href', '/map#example-kitchen.kettle');
+  await expect(page.locator('a.on-flow')).toHaveAttribute('href', '/flow#example-kitchen.kettle');
   // 説明の中の link は、同じ画面の用語の頁へ移る。
   await page.locator('main a[href="/glossary/example-kitchen.stove"]').first().click();
   await expect(page.locator('h1')).toHaveText('こんろ');
@@ -61,7 +62,7 @@ test('星図は /api/catalog を読み、WebGL2 で星と線を描き、横の�
   await expect(page.locator('#no-canvas')).toBeHidden();
   await expect(page.locator('#note')).toBeHidden();
   // 上の帯: 一覧への link と、見方の tab。
-  await expect(page.locator('#band nav.views a')).toHaveText(['一覧', '星図', '地図']);
+  await expect(page.locator('#band nav.views a')).toHaveText(['一覧', '星図', '地図', '流れ']);
   await expect(page.locator('#band a[data-view="stars"]')).toHaveAttribute('aria-current', 'page');
   // 一覧の節（用語集の名の順）と、数。
   expect(await page.locator('#list section').evaluateAll((all) => all.map((s) => (s as HTMLElement).dataset.group))).toEqual([
@@ -215,13 +216,83 @@ test('地図は、用語集を島、用語を区画に描き、選んだ用語�
   expect(problems).toEqual([]);
 });
 
+test('流れは /api/flow を読み、版の上がりを点、承認待ちの提案を光に描く（横は時間）', async ({ page, request }) => {
+  const problems = collectProblems(page);
+  const flow = await (await request.get('/api/flow')).json();
+  expect([flow.terms.length, flow.steps.length, flow.pending.length]).toEqual([8, 9, 2]);
+  // 一覧の頁の上の帯から、流れへ。
+  await page.goto('/');
+  await page.locator('header nav.views a[href="/flow"]').click();
+  await expect(body(page)).toHaveAttribute('data-state', 'ready');
+  await expect(body(page)).toHaveAttribute('data-view', 'flow');
+  await expect(body(page)).toHaveAttribute('data-canvas', 'on');
+  await expect(body(page)).toHaveAttribute('data-sheet', 'ready');
+  // 絵: 用語の在る用語集 1 つが帯 1 本、版 1 つが点 1 つ、承認待ちの提案 1 つが光 1 つ（四角は 2 つずつ）。
+  // 四角: 帯 2・用語の行の線 2（点が 2 つ在る「垣根」と「やかん」）・版 9・提案 2 × 2。
+  await expect(body(page)).toHaveAttribute('data-lanes', '2');
+  await expect(body(page)).toHaveAttribute('data-steps', '9');
+  await expect(body(page)).toHaveAttribute('data-pending', '2');
+  await expect(body(page)).toHaveAttribute('data-quads', '17');
+  await expect(page.locator('#band a[data-view="flow"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('canvas#screen')).toHaveAttribute('aria-label', /^流れ。/);
+  // 字: 帯の名（用語集の名の順）と、時刻の目盛り（いちばん古い版から、いちばん新しい提案まで）。
+  await expect(page.locator('#labels .label.isle')).toHaveText(['見本の庭', '見本の台所']);
+  const ticks = page.locator('#labels .label.tick');
+  await expect(ticks).toHaveCount(5);
+  await expect(ticks.first()).toHaveText('2026-12-20');
+  await expect(ticks.last()).toHaveText('2027-01-03');
+  // 横の一覧の頭: 案内・点の見方と数・承認待ちの提案（出した順。今の用語に無い用語への提案は、選ぶ link を持たない）。
+  await expect(page.locator('#list .hint')).toContainText('点か、一覧の ◎ を押すと');
+  await expect(page.locator('#list .legend .step')).toHaveText('版 9');
+  await expect(page.locator('#list .legend .wait')).toHaveText('承認待ちの提案 2');
+  await expect(page.locator('#list .waits li')).toHaveCount(2);
+  await expect(page.locator('#list .waits li').nth(0)).toContainText('やかん');
+  await expect(page.locator('#list .waits li').nth(0)).toContainText('見本の台所 · 直し · 2027-01-02 00:00 UTC');
+  await expect(page.locator('#list .waits li').nth(1)).toContainText('見本の庭 · 新しい用語 · 2027-01-03 00:00 UTC');
+  await expect(page.locator('#list .waits li a')).toHaveCount(1);
+  await expect(page.locator('#list .row')).toHaveCount(8);
+  // 承認待ちの提案の用語を選ぶ: 点の下に版と「承認待ち」、横に版の履歴と提案。
+  await page.locator('#list .waits li a').click();
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-kitchen.kettle');
+  await expect(page).toHaveURL(/\/flow#example-kitchen\.kettle$/);
+  await expect(page.locator('#labels .label.on')).toHaveText(['0.1', '承認待ち']);
+  await expect(page.locator('#list .detail h2')).toHaveText('やかん');
+  await expect(page.locator('#list .detail .waiting li')).toHaveText(['直し · 2027-01-02 00:00 UTC']);
+  await expect(page.locator('#list .detail .versions li')).toHaveText(['0.12026-12-26 00:00 UTC · 取り込み']);
+  // 絵の点を押して選ぶ: 「垣根」のいちばん新しい版（版の字の上が、その点）。
+  await page.locator(`${group('example-garden')} .row`).nth(1).locator('a.pick').click();
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-garden.fence');
+  await expect(page.locator('#labels .label.on')).toHaveText(['0.1', '0.2']);
+  await expect(page.locator('#list .detail .versions li')).toHaveText([
+    '0.22026-12-30 00:00 UTC · 提案', '0.12026-12-26 00:00 UTC · 取り込み',
+  ]);
+  const newest = (await page.locator('#labels .label.on', { hasText: '0.2' }).boundingBox())!;
+  const dot = { x: newest.x + newest.width / 2, y: newest.y - 8 };
+  await page.locator('#list .detail a.clear').click();
+  await expect(body(page)).toHaveAttribute('data-selected', '');
+  await page.mouse.move(dot.x, dot.y);
+  await expect(page.locator('canvas#screen')).toHaveClass('point');
+  await expect(page.locator('#labels .label', { hasText: '垣根' })).toHaveCount(1);
+  await page.mouse.click(dot.x, dot.y);
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-garden.fence');
+  // tab で地図へ移ると、選んだ用語を持って行く（地図は /api/catalog を読むので、流れの数は出ない）。
+  await page.locator('#band a[data-view="map"]').click();
+  await expect(body(page)).toHaveAttribute('data-state', 'ready');
+  await expect(body(page)).toHaveAttribute('data-view', 'map');
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-garden.fence');
+  await expect(body(page)).toHaveAttribute('data-steps', '');
+  await expect(page.locator('#list .waits')).toHaveCount(0);
+  await expect(page.locator('#list .detail .versions')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
 test('英語のブラウザでは、字が英語になる', async ({ browser }) => {
   const context = await browser.newContext({ locale: 'en-US' });
   const page = await context.newPage();
   const problems = collectProblems(page);
   await openReady(page, '/stars');
   await expect(body(page)).toHaveAttribute('data-lang', 'en');
-  await expect(page.locator('#band nav.views a')).toHaveText(['List', 'Star map', 'Map']);
+  await expect(page.locator('#band nav.views a')).toHaveText(['List', 'Star map', 'Map', 'Timeline']);
   await expect(page.locator('#licenses')).toHaveText('Third-party licenses');
   await expect(page.locator('#list .hint')).toContainText('Click a star');
   expect(problems).toEqual([]);

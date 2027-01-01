@@ -80,13 +80,14 @@ pub(crate) async fn term(
         .map_or(term.glossary.as_str(), |g| g.display_name.as_str());
     let _ = write!(
         body,
-        r##"<article><p class="crumb"><a href="/#{anchor}">{glossary}</a></p><h1>{title}</h1><p class="name"><code>{fqn}</code> <a class="on-stars" href="/stars#{fqn}">{on_stars}</a> <a class="on-map" href="/map#{fqn}">{on_map}</a></p><dl class="facts"><dt>{l_status}</dt><dd>{status}</dd><dt>{l_version}</dt><dd>{version}</dd><dt>{l_updated}</dt><dd><time datetime="{updated}">{updated}</time></dd>"##,
+        r##"<article><p class="crumb"><a href="/#{anchor}">{glossary}</a></p><h1>{title}</h1><p class="name"><code>{fqn}</code> <a class="on-stars" href="/stars#{fqn}">{on_stars}</a> <a class="on-map" href="/map#{fqn}">{on_map}</a> <a class="on-flow" href="/flow#{fqn}">{on_flow}</a></p><dl class="facts"><dt>{l_status}</dt><dd>{status}</dd><dt>{l_version}</dt><dd>{version}</dd><dt>{l_updated}</dt><dd><time datetime="{updated}">{updated}</time></dd>"##,
         anchor = escape(&term.glossary),
         glossary = escape(glossary_name),
         title = escape(&term.display_name),
         fqn = escape(&term.fqn),
         on_stars = words.on_stars,
         on_map = words.on_map,
+        on_flow = words.on_flow,
         l_status = words.status,
         status = escape(&term.status),
         l_version = words.version,
@@ -297,7 +298,7 @@ fn page(status: StatusCode, lang: Lang, title: &str, q: Option<&str>, body: &str
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<header><a class="brand" href="/">{NAME}</a><nav class="views" aria-label="{views}"><a href="/stars">{stars}</a><a href="/map">{map}</a></nav><form action="/" method="get" role="search"><input type="search" name="q" value="{q}" maxlength="{QUERY_LIMIT}" placeholder="{hint}" aria-label="{hint}"><button type="submit">{search}</button></form></header>
+<header><a class="brand" href="/">{NAME}</a><nav class="views" aria-label="{views}"><a href="/stars">{stars}</a><a href="/map">{map}</a><a href="/flow">{flow}</a></nav><form action="/" method="get" role="search"><input type="search" name="q" value="{q}" maxlength="{QUERY_LIMIT}" placeholder="{hint}" aria-label="{hint}"><button type="submit">{search}</button></form></header>
 <main>{body}</main>
 </body>
 </html>
@@ -309,6 +310,7 @@ fn page(status: StatusCode, lang: Lang, title: &str, q: Option<&str>, body: &str
         views = words.views,
         stars = words.view_stars,
         map = words.view_map,
+        flow = words.view_flow,
         search = words.search,
     );
     (

@@ -39,6 +39,7 @@ pub const WORDS: &[(&str, &str, &str)] = &[
     ("view-list", "一覧", "List"),
     ("view-stars", "星図", "Star map"),
     ("view-map", "地図", "Map"),
+    ("view-flow", "流れ", "Timeline"),
     // 読み
     ("sheet-loading", "用語集を読んでいます…", "Loading…"),
     (
@@ -99,6 +100,11 @@ pub const WORDS: &[(&str, &str, &str)] = &[
         "A map: one island per glossary, one plot per term. Plot size follows the length of the description, colour its freshness. The list beside it has the same content as text",
     ),
     (
+        "canvas-label-flow",
+        "流れ。横は時間。用語集 1 つが帯 1 本、用語 1 つが行 1 本。小さい光は版、大きい光は承認待ちの提案。同じ中身を、横の一覧で字で読める",
+        "A timeline: time runs left to right, one band per glossary, one row per term. A small light is a version, a large light is a pending proposal. The list beside it has the same content as text",
+    ),
+    (
         "canvas-off",
         "絵を描けません（このブラウザは WebGL2 を使えない）。用語は、横の一覧と、",
         "Cannot draw the picture (this browser cannot use WebGL2). Read the terms in the list beside, or in ",
@@ -142,6 +148,35 @@ pub const WORDS: &[(&str, &str, &str)] = &[
     ),
     ("legend-old", "古い", "Older"),
     ("legend-new", "新しい", "Newer"),
+    (
+        "hint-flow",
+        "点か、一覧の ◎ を押すと、その用語の版の上がりが明るくなります。横は時間（UTC）です。",
+        "Click a dot, or ◎ in the list, to light up the versions of that term. Time (UTC) runs left to right.",
+    ),
+    (
+        "legend-flow",
+        "点の見方: 小さい光は版、大きい光は承認待ちの提案",
+        "Dots: a small light is a version, a large light is a pending proposal",
+    ),
+    ("legend-step", "版 { $count }", "Versions { $count }"),
+    (
+        "legend-wait",
+        "承認待ちの提案 { $count }",
+        "Pending proposals { $count }",
+    ),
+    ("waiting", "承認待ち", "Pending"),
+    ("waits", "承認待ちの提案", "Pending proposals"),
+    ("wait-new", "（今の用語に無い）", "(not a current term)"),
+    ("detail-versions", "版の履歴", "Versions"),
+    ("detail-waiting", "承認待ちの提案", "Pending proposals"),
+    ("step-deleted", "消した", "deleted"),
+    ("source-import", "取り込み", "import"),
+    ("source-proposal", "提案", "proposal"),
+    ("kind-term_create", "新しい用語", "New term"),
+    ("kind-term_update", "直し", "Edit"),
+    ("kind-term_delete", "消す", "Delete"),
+    ("kind-term_restore", "戻す", "Restore"),
+    ("kind-glossary_update", "用語集の直し", "Glossary edit"),
     // 一覧
     (
         "no-glossaries",

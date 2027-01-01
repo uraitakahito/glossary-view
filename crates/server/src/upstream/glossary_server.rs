@@ -1,4 +1,5 @@
-//! glossary-server を呼ぶ所（決まりは [`super`]）。使うのは、読む操作 2 つ（`ListGlossaries`・`ListTerms`）。
+//! glossary-server を呼ぶ所（決まりは [`super`]）。使うのは、読む操作 4 つ（`ListGlossaries`・`ListTerms`・
+//! `ListTermRevisions`・`ListProposals`）。
 //!
 //! 生成した client の型を、芯の型（[`glossary_view_core::catalog`]）に写す。生成した client は、答えに無い要る欄を
 //! 空の字・1970-01-01・0 で埋めるので（`serde_util.rs` の `*_correct_errors`）、名の形・時刻（0 も）・数（負の数）を
@@ -99,6 +100,89 @@ impl Upstream {
         }
         Err(bad())
     }
+
+    /// 用語 1 つの版の履歴（`ListTermRevisions` を、次のページが無くなるまで。古い順に並べ直す）。
+    pub async fn revisions(&self, glossary: &str, term: &str) -> Result<Vec<Revision>, Trouble> {
+        let bad = || self.unreadable("ListTermRevisions");
+        let mut all = Vec::new();
+        let mut token: Option<String> = None;
+        for _ in 0..MAX_PAGES {
+            let sent = token.take();
+            let out = call!(
+                self,
+                list_term_revisions,
+                glossary(glossary),
+                term(term),
+                max_results(PAGE),
+                set_next_token(sent.clone())
+            )?;
+            for r in out.revisions {
+                let of_term = r.glossary == glossary && r.name == term;
+                all.push(revision(r).filter(|_| of_term).ok_or_else(bad)?);
+            }
+            match next_page(sent, out.next_token) {
+                Page::Next(next) => token = Some(next),
+                Page::End => {
+                    all.sort_by_key(|r| r.at);
+                    return Ok(all);
+                }
+                Page::Stuck => break,
+            }
+        }
+        Err(bad())
+    }
+
+    /// 承認待ちの提案（`ListProposals` の `status=pending` を、次のページが無くなるまで。出した時刻の順に並べ直す）。
+    pub async fn waiting(&self) -> Result<Vec<Waiting>, Trouble> {
+        let bad = || self.unreadable("ListProposals");
+        let mut all = Vec::new();
+        let mut token: Option<String> = None;
+        for _ in 0..MAX_PAGES {
+            let sent = token.take();
+            let out = call!(
+                self,
+                list_proposals,
+                status(types::ProposalStatus::Pending),
+                max_results(PAGE),
+                set_next_token(sent.clone())
+            )?;
+            for p in out.proposals {
+                all.push(waiting(p).ok_or_else(bad)?);
+            }
+            match next_page(sent, out.next_token) {
+                Page::Next(next) => token = Some(next),
+                Page::End => {
+                    all.sort_by_key(|w| w.at);
+                    return Ok(all);
+                }
+                Page::Stuck => break,
+            }
+        }
+        Err(bad())
+    }
+}
+
+/// 用語の版 1 つ（絵に要る欄だけ）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Revision {
+    pub version: String,
+    /// その版ができた時刻（UNIX のミリ秒）。
+    pub at: i64,
+    /// 版のでき方（呼ぶ先の字のまま）。
+    pub source: String,
+    pub deleted: bool,
+}
+
+/// 承認待ちの提案 1 つ（絵に要る欄だけ。出した者・訳・中身は持たない）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Waiting {
+    pub glossary: String,
+    /// 用語の名（用語集への提案では無い）。
+    pub term: Option<String>,
+    /// 提案の種類（呼ぶ先の字のまま）。
+    pub kind: String,
+    /// 出した時刻（UNIX のミリ秒）。
+    pub at: i64,
 }
 
 /// 一覧の続き方。
@@ -144,6 +228,30 @@ fn term(t: types::Term) -> Option<Term> {
         glossary: t.glossary,
         name: t.name,
         fqn: t.fully_qualified_name,
+    })
+}
+
+fn revision(r: types::TermRevision) -> Option<Revision> {
+    Some(Revision {
+        version: filled(r.version)?,
+        at: time(&r.created_at)?,
+        source: r.source,
+        deleted: r.deleted,
+    })
+}
+
+fn waiting(p: types::Proposal) -> Option<Waiting> {
+    if p.status != types::ProposalStatus::Pending {
+        return None;
+    }
+    Some(Waiting {
+        glossary: Some(p.glossary).filter(|name| is_name(name))?,
+        term: match p.term {
+            Some(term) => Some(Some(term).filter(|name| is_name(name))?),
+            None => None,
+        },
+        kind: p.kind.as_str().to_owned(),
+        at: time(&p.created_at)?,
     })
 }
 

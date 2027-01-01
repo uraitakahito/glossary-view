@@ -1,6 +1,6 @@
 # 開発
 
-今は地図の段で、在るのは、絵の画面（WebAssembly（wasm）にして server に埋め込む。今の見方は星図と地図）と、それを配る server（アクセス制御・`/healthz`・glossary-server の読みと控え・一覧と用語の頁・絵の画面が読む `/api/catalog`）と、glossary-server の定義から作った呼ぶ側の crate と、芯（製品の名と版・用語集と用語の控えの型・用語の結びを拾う計算・`/api/catalog` の答えの型）と、画面のブラウザの試験。残りの見方の絵（流れ）は、これから足す（足した段で、この頁も直す）。
+今は流れの段で、在るのは、絵の画面（WebAssembly（wasm）にして server に埋め込む。見方は星図・地図・流れ）と、それを配る server（アクセス制御・`/healthz`・glossary-server の読みと控え・一覧と用語の頁・絵の画面が読む `/api/catalog` と `/api/flow`）と、glossary-server の定義から作った呼ぶ側の crate と、芯（製品の名と版・用語集と用語の控えの型・用語の結びを拾う計算・`/api/catalog` と `/api/flow` の答えの型）と、画面のブラウザの試験。
 
 ## 道具
 
@@ -50,14 +50,14 @@ shellcheck ci/*.sh               # ci/ の script の書き方
 
 | 所 | 中身 |
 |---|---|
-| `crates/server/` | server（package `glossary-view`・binary `glossary-view-server`）。`src/main.rs` 起こす所（設定を読む・待ち受ける・起きた時の記録の行・止める合図）・`src/config.rs` 設定（待ち受ける所と、聞く先）・`src/guard.rs` アクセス制御（時間切れ・本文の上限も）・`src/errors.rs` 断る答えの形と字・`src/lib.rs` パス（`/healthz`・頁の道・`/api/catalog` と、層の重ね方）と CSP・時間切れ・本文の上限の値・`src/pages.rs` 頁（一覧・探した結果・用語 1 つ・無い頁・読めない時）を組む所・`src/words.rs` 頁の字（日本語と英語）と言語の選び方・`src/markdown.rs` 説明（Markdown）を HTML にする所（生の HTML・link の行き先・画像の扱い）・`src/web.rs` 頁と絵の画面が指す file を配るパス（`/app.css`・`/favicon.svg`・絵の画面の入口 `/stars`・`/boot.js`・`/screen.js`・`/screen_bg.wasm`）・`src/sheet.rs` `/api/catalog`（控えを、絵に要る欄だけの JSON にする所）・`src/licenses.rs` 許しの文のパス（`/licenses/<名>`）・`build.rs` build した絵の画面（無ければ代わりの物）を埋め込む支度・`src/upstream.rs` 呼ぶ先を呼ぶ決まり（`Host` の付け替え・待つ長さ・聞けなかった訳）・`src/upstream/glossary_server.rs` 読む操作と、答えを芯の型に写す所・`src/shelf.rs` 読んだ用語集と用語の控え（使う長さ・読み直せない時）・`tests/` server の試験（アクセス制御・`/healthz`・頁と絵の画面が指す file・許しの文・読みと控え・頁・`/api/catalog`。`tests/common/glossary_server.rs` は偽の glossary-server） |
+| `crates/server/` | server（package `glossary-view`・binary `glossary-view-server`）。`src/main.rs` 起こす所（設定を読む・待ち受ける・起きた時の記録の行・止める合図）・`src/config.rs` 設定（待ち受ける所と、聞く先）・`src/guard.rs` アクセス制御（時間切れ・本文の上限も）・`src/errors.rs` 断る答えの形と字・`src/lib.rs` パス（`/healthz`・頁の道・`/api/catalog`・`/api/flow` と、層の重ね方）と CSP・時間切れ・本文の上限の値・`src/pages.rs` 頁（一覧・探した結果・用語 1 つ・無い頁・読めない時）を組む所・`src/words.rs` 頁の字（日本語と英語）と言語の選び方・`src/markdown.rs` 説明（Markdown）を HTML にする所（生の HTML・link の行き先・画像の扱い）・`src/web.rs` 頁と絵の画面が指す file を配るパス（`/app.css`・`/favicon.svg`・絵の画面の入口 `/stars`・`/map`・`/flow`・`/boot.js`・`/screen.js`・`/screen_bg.wasm`）・`src/sheet.rs` `/api/catalog`（控えを、絵に要る欄だけの JSON にする所）・`src/history.rs` 用語の版の履歴と承認待ちの提案の控えと、`/api/flow`（上の答えに、版の上がりと提案を足す所）・`src/licenses.rs` 許しの文のパス（`/licenses/<名>`）・`build.rs` build した絵の画面（無ければ代わりの物）を埋め込む支度・`src/upstream.rs` 呼ぶ先を呼ぶ決まり（`Host` の付け替え・待つ長さ・聞けなかった訳）・`src/upstream/glossary_server.rs` 読む操作と、答えを芯の型に写す所・`src/shelf.rs` 読んだ用語集と用語の控え（使う長さ・読み直せない時）・`tests/` server の試験（アクセス制御・`/healthz`・頁と絵の画面が指す file・許しの文・読みと控え・頁・`/api/catalog`・`/api/flow`。`tests/common/glossary_server.rs` は偽の glossary-server） |
 | `crates/server/web-src/` | 頁と絵の画面が指す file（style の `app.css`・tab の印の `favicon.svg`・絵の画面の入口の HTML の `screen.html`・wasm を起こす script の `boot.js`）。server が binary に埋め込む。頁の HTML は `src/pages.rs` が組む。inline の script・`<style>`・`style` 属性は書かない（CSP が断る） |
 | `crates/server/web/` | build した絵の画面（`screen.js`・`screen_bg.wasm`）。`ci/build-web.sh` が置く（2 つのうち 1 つでも無ければ、server は 2 つとも代わりの物を埋め込む）。**git には入れない** |
-| `crates/screen/` | 絵の画面（package `glossary-view-screen`）。WebAssembly にして server が配る。wasm-bindgen と web-sys で、WebGL2 と HTML を直に使う。`src/web.rs` ブラウザの入口・`src/page.rs` HTML の字・`src/gl.rs` WebGL2 で描く所と、その shader の `src/glow.vert`・`src/glow.frag`（ここまでは wasm の時だけ build する）・`src/stars.rs` 星図の配置（星の場所と線）・`src/map.rs` 地図の割り付け（島と区画）・`src/paint.rs` 描く物の一覧・`src/state.rs` 画面の状態・`src/list.rs` 横の一覧の中身と、選んだ用語の字・`src/words.rs` 字（日本語と英語）。見え方は [画面](screen.md) の「絵の画面」・「星図」・「地図」 |
-| `crates/core/` | 芯（package `glossary-view-core`）。製品の名（`NAME`）と版（`VERSION`）・用語集と用語の控えの型と、用語どうしの結び（`src/catalog.rs`）・用語の説明の link から、指す用語の名を拾う計算（`src/links.rs`）・絵の画面が読む答え（`/api/catalog`）の型（`src/sheet.rs`）。HTTP・時計・file には触れない物だけを置く。server と絵の画面が使う（wasm でも build する） |
+| `crates/screen/` | 絵の画面（package `glossary-view-screen`）。WebAssembly にして server が配る。wasm-bindgen と web-sys で、WebGL2 と HTML を直に使う。`src/web.rs` ブラウザの入口・`src/page.rs` HTML の字・`src/gl.rs` WebGL2 で描く所と、その shader の `src/glow.vert`・`src/glow.frag`（ここまでは wasm の時だけ build する）・`src/stars.rs` 星図の配置（星の場所と線）・`src/map.rs` 地図の割り付け（島と区画）・`src/flow.rs` 流れの割り付け（帯・点・時刻の目盛り）・`src/paint.rs` 描く物の一覧・`src/state.rs` 画面の状態・`src/list.rs` 横の一覧の中身と、選んだ用語の字・`src/words.rs` 字（日本語と英語）。見え方は [画面](screen.md) の「絵の画面」・「星図」・「地図」・「流れ」 |
+| `crates/core/` | 芯（package `glossary-view-core`）。製品の名（`NAME`）と版（`VERSION`）・用語集と用語の控えの型と、用語どうしの結び（`src/catalog.rs`）・用語の説明の link から、指す用語の名を拾う計算（`src/links.rs`）・絵の画面が読む答え（`/api/catalog`・`/api/flow`）の型（`src/sheet.rs`）。HTTP・時計・file には触れない物だけを置く。server と絵の画面が使う（wasm でも build する） |
 | `crates/glossary-server-client/` | glossary-server を呼ぶ側の crate（package `glossary_server_client`）。`model/` の定義から `ci/gen.sh` が作った物で、**手で直さない**。server が使う |
 | `model/` | 呼ぶ先の定義（Smithy）。`glossary-server/` は、glossary-server の release の tag の `model/model/` から取った物（`ci/gen.sh` が digest で固める）、`smithy-build.json` は呼ぶ側の crate だけを作る設定、`smithy-lock.json` は生成器とその依存の jar の一覧（`ci/gen.sh --lock` が書く）。`build/` は `ci/gen.sh` が作る時の作業の folder（git には入れない） |
-| `e2e/` | 画面のブラウザの試験（Playwright。下の「ブラウザの試験」）。`stub.mjs` 作り物の上流（偽の glossary-server。作り物の用語集 3 つと用語 8 つ。手元で画面を見る時にも使う）・`playwright.config.ts` 設定・`tests/` 試験 |
+| `e2e/` | 画面のブラウザの試験（Playwright。下の「ブラウザの試験」）。`stub.mjs` 作り物の上流（偽の glossary-server。作り物の用語集 3 つと用語 8 つ・版 9 つ・提案 3 つ。手元で画面を見る時にも使う）・`playwright.config.ts` 設定・`tests/` 試験 |
 | `ci/` | CI と手元で流す script（下の表） |
 | `licenses/` | image の `/licenses` に写す、手で書いた許しの文（static に入る musl libc の `musl-COPYRIGHT` と、LICENSE の file も authors も持たない crate の著作権の行の `third-party-holders.txt`） |
 | `about.toml`・`about.hbs` | 第三者の crate の許しの文の一覧を作る cargo-about の設定と形 |
@@ -95,7 +95,7 @@ pnpm test
 ```
 
 - 初めに、起こした server が絵の画面を埋め込んだ物か（`/healthz` の `web` が `built`）を見る（`tests/ready.setup.ts`）。違えば、ほかの試験は流れない。
-- 作り物の上流の答えは、決まった作り物の用語（用語集 3 つ・用語 8 つ・結び 7 本）。試験は数を決め打ちで見るので、`stub.mjs` の用語を変えたら、`tests/screen.spec.ts` の数も合わせる。
+- 作り物の上流の答えは、決まった作り物の用語（用語集 3 つ・用語 8 つ・結び 7 本・版 9 つ・承認待ちの提案 2 つ）。試験は数を決め打ちで見るので、`stub.mjs` の用語を変えたら、`tests/screen.spec.ts` の数も合わせる。
 - Node の版は `e2e/.node-version`、依存は `e2e/pnpm-lock.yaml` のとおりで、公開から 2 日たっていない版は入れない（`e2e/pnpm-workspace.yaml`）。
 - 絵の画面の今の状態は、`document.body` の `data-` の欄で読む（起きたら `data-state` が `ready`）。console の誤り・script の例外・CSP の違反は、`tests/helpers.ts` の `collectProblems` で集める。
 - 試験はやり直さず（時々落ちる試験を隠さない）、1 つずつ順に流す。
@@ -119,7 +119,7 @@ pnpm test
 | `docs-only.sh`・`test-docs-only.sh` | PR が文書（`README.md` と `docs/` の下）だけを変えたかの判じと、その試験 |
 | `pull-image.sh`・`test-pull-image.sh` | `Containerfile` の元の image と、release で置いた image を、digest で取る（取り損ねたら、取りだけをやり直す。元の image は、ECR Public が断ったら予備から取る）と、その試験 |
 | `check-image.sh`・`check-licenses.sh`・`scan-binary.sh`・`image-contents.txt`・`strings-deny.txt`・`strings-allow.txt` | 出す image に入ってよい物だけが入っているか（中身の一覧・設定・許しの文の一覧・秘密の走査） |
-| `smoke-image.sh` | image が空の image の中で起き、`/healthz` に答え（`web` が `built`）、頁（聞く先が無いので、読めない時の頁）と頁が指す file・build した絵の画面（`/stars` と、その script と wasm）・許しの文（`/licenses/`）を配り、`/api/catalog` がつながらない訳を返し（503）、断るべき物を断り、止める合図で 0 で終わり、起こし直せるか（手元で流す時は、ほかの試しと口が重ならないよう、空いている口を `SMOKE_PORT` で渡す。既定は `33826`） |
+| `smoke-image.sh` | image が空の image の中で起き、`/healthz` に答え（`web` が `built`）、頁（聞く先が無いので、読めない時の頁）と頁が指す file・build した絵の画面（`/stars`・`/map`・`/flow` と、その script と wasm）・許しの文（`/licenses/`）を配り、`/api/catalog` と `/api/flow` がつながらない訳を返し（503）、断るべき物を断り、止める合図で 0 で終わり、起こし直せるか（手元で流す時は、ほかの試しと口が重ならないよう、空いている口を `SMOKE_PORT` で渡す。既定は `33826`） |
 | `check-release-version.sh`・`test-check-release-version.sh` | tag の版が、`Cargo.toml` の版と `CHANGELOG.md` の節（`## <版>`）と合うか（release の workflow が使う）と、その試験 |
 | `is-newest-release.sh`・`test-is-newest-release.sh` | その tag が、rc でない版のうちいちばん新しいか（`latest` を付けるかの判じ）と、その試験 |
 | `check-image-absent.sh`・`test-check-image-absent.sh` | その版の image がまだ registry に無いか（同じ版を 2 度置かない）と、その試験 |
@@ -139,14 +139,14 @@ pnpm test
 
 ## 呼ぶ先の定義
 
-glossary-view は自分の定義を持たず、glossary-server の定義（Smithy）から作った呼ぶ側の crate で読む（呼ぶのは server だけ。ブラウザは glossary-server に聞かない。絵の画面は、同じ源の `/api/catalog` だけを読む）。
+glossary-view は自分の定義を持たず、glossary-server の定義（Smithy）から作った呼ぶ側の crate で読む（呼ぶのは server だけ。ブラウザは glossary-server に聞かない。絵の画面は、同じ源の `/api/catalog` と `/api/flow` だけを読む）。
 
 - 定義（`model/glossary-server/`）は、glossary-server の release の tag（版は `ci/upstream.env`。今は `0.2.0`）の `model/model/` の file（`glossary-server.smithy`）を、1 byte も変えずに取った物。file ごとの digest は `ci/gen.sh` の `PINS` に固めてあり、`ci/gen.sh --check` は取りに行かずに、入れてある file を digest で見る。固めた file のほかの物が folder に在っても落ちる。
 - 生成した crate（`crates/glossary-server-client/`）は repo に入れ、**手で直さない**。workspace の member だが、既定の命令（`default-members`）の外で、clippy は掛けない（server の crate が引くと `cargo clippy` も見るので、`ci/gen.sh` が `lib.rs` の頭に `#![allow(clippy::all)]` を足す）。fmt は `ci/gen.sh` が `rust-toolchain.toml` の rustfmt で整えた物を、`cargo fmt --all --check` が見る。試験（定義の例から作った物）は、`cargo test --locked -p glossary_server_client` と名指して流す。
 - `ci/gen.sh` は、作った crate の `Cargo.toml` の既定の features から TLS の client（`rustls`・`default-https-client`）を外し、`publish = false` を足す（呼ぶのは `http://` だけ。HTTP の client は server が渡す）。
 - 生成器の版は `model/smithy-build.json`（Maven の物）と `ci/gen.sh`（Smithy の CLI の `SMITHY_VERSION` と digest）に書く（Smithy の CLI は版と digest を固めて取る・Maven の物は公開から 2 日たった物だけ・jar は `model/smithy-lock.json` の一覧と sha1 で取る）。Smithy の CLI の版は、`model/smithy-build.json` の trait の package の版と同じにする。`ci/gen.sh` が要る物: `curl`（8.1 から）・`unzip`・`jq`・`shasum` か（`sha256sum` と `sha1sum`）・`rustfmt`。Java は要らない（Smithy の CLI が同梱する）。
 - 定義の注には、呼ぶ先の文書の字が入るので、`model/glossary-server/` と、作った crate は、字の見張り（`ci/check-wording.sh`）の外に置く。
-- server が呼ぶのは、読む操作 2 つだけ（`ListGlossaries`・`ListTerms`。次のページが無くなるまで読む）。token は送らない（この 2 つは、認証が要らない）。生成した client は、答えに無い要る欄を空の字・1970-01-01・0 で埋めるので、server が名の形・時刻・数を確かめ、合わなければ読めない答えとする（`crates/server/src/upstream/glossary_server.rs`）。
+- server が呼ぶのは、読む操作 4 つだけ（`ListGlossaries`・`ListTerms`・`ListTermRevisions`・`ListProposals`。次のページが無くなるまで読む。後ろの 2 つは、流れの答えだけが使う）。token は送らない（この 4 つは、認証が要らない）。提案は、承認待ちの物だけを読み、番号・種類・出した時刻だけを使う（提案した人・訳・中身は、控えにも答えにも入れない）。用語の版の履歴は、用語の版が上がった時だけ読み直す（`crates/server/src/history.rs`）。生成した client は、答えに無い要る欄を空の字・1970-01-01・0 で埋めるので、server が名の形・時刻・数を確かめ、合わなければ読めない答えとする（`crates/server/src/upstream/glossary_server.rs`）。
 
 ### 呼ぶ先の版を上げる時
 

@@ -2,28 +2,28 @@
 //!
 //! ここは薄い層:
 //! - ブラウザの言葉（`navigator.language`）と path（`location.pathname`）を、状態（[`Screen`]）に渡す。
-//! - `/api/catalog` を、開いた時と 1 分ごとに、同じ源の fetch で読む（CSP の `connect-src 'self'`。待つのは 8 秒まで）。
+//! - `/api/catalog`（流れは `/api/flow`）を、開いた時と 1 分ごとに、同じ源の fetch で読む（CSP の `connect-src 'self'`。待つのは 8 秒まで）。
 //! - WebGL2 を使えないブラウザでも起きる（絵の代わりに訳を出して一覧の頁へ導き、横の字の一覧は出す）。
 //! - 絵を描く所（GPU の context）を失ったら訳を出し、戻ったら描き手を作り直して描き直す。
 //! - 選んだ用語は、URL の `#<用語集の名>.<用語の名>` が持つ。開いた時と `hashchange` で読み、星を押した時は URL を替える
 //!   （一覧の ◎ と、結ばれた用語の名は、同じ `#…` への link）。pointer の下の星は、名を出して少し大きく描く。
-//! - 見方（星図・地図）は path で決まる。見方を替えるのは、上の帯の tab（ふつうの link。頁を開き直す）。
+//! - 見方（星図・地図・流れ）は path で決まる。見方を替えるのは、上の帯の tab（ふつうの link。頁を開き直す）。
 //! - 描き直す: HTML の字（`page.rs`）と、canvas の絵（`gl.rs`。窓の大きさが替わった時も）。絵は、変わった時だけ描く（動かし続けない）。
 //! - 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-lang`・`data-view`・`data-canvas`・`data-sheet`・
-//!   `data-glossaries`・`data-terms`・`data-links`・`data-selected`・`data-stars`・`data-lines`・`data-islands`・`data-plots`・`data-quads`。ブラウザの試験が読む）。
+//!   `data-glossaries`・`data-terms`・`data-links`・`data-selected`・`data-stars`・`data-lines`・`data-islands`・`data-plots`・`data-lanes`・`data-steps`・`data-pending`・`data-quads`。ブラウザの試験が読む）。
 //!
 //! 聞き手（Closure）は、page の続く間ずっと要るので、`forget` で持ち続ける。
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use glossary_view_core::sheet::API;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Event, HtmlCanvasElement, MouseEvent};
 
+use crate::flow::{self, Plan};
 use crate::gl::Painter;
-use crate::list::{labels, map_labels};
+use crate::list::{flow_labels, labels, map_labels};
 use crate::map::{self, Layout};
 use crate::page::Page;
 use crate::paint::{self, floats, stars};
@@ -196,10 +196,13 @@ fn new_painter(canvas: &HtmlCanvasElement) -> Option<Painter> {
 
 /// 読む（読み直す）。前の頼みの答えがまだ無くても頼み直し、遅れて届いた古い答えは捨てる。
 fn reload(shell: &Shared) {
-    let id = shell.borrow_mut().screen.fetch();
+    let (id, api) = {
+        let mut shell = shell.borrow_mut();
+        (shell.screen.fetch(), shell.screen.view.api())
+    };
     let shell = shell.clone();
     wasm_bindgen_futures::spawn_local(async move {
-        let answer = fetch(API).await;
+        let answer = fetch(api).await;
         let used = shell.borrow_mut().screen.answered(id, answer);
         if used {
             render(&shell);
@@ -242,13 +245,14 @@ fn render(shared: &Shared) {
     paint(&mut shell);
 }
 
-/// pointer の下の用語（星図なら星、地図なら区画。出来事の場所は、canvas の中の CSS の px）。
+/// pointer の下の用語（星図なら星、地図なら区画、流れなら点。出来事の場所は、canvas の中の CSS の px）。
 fn star_at(shell: &Shell, event: &MouseEvent) -> Option<usize> {
     let (width, height) = shell.painter.as_ref()?.css_size();
     let (x, y) = (event.offset_x() as f32, event.offset_y() as f32);
     match shell.screen.view {
         View::Stars => shell.screen.chart()?.hit(x, y, width, height),
         View::Map => Layout::of(shell.screen.sheet()?, width, height).hit(x, y),
+        View::Flow => Plan::of(shell.screen.sheet()?, width, height).hit(x, y),
     }
 }
 
@@ -271,6 +275,13 @@ fn paint(shell: &mut Shell) {
                     let layout = Layout::of(sheet, width, height);
                     names = map_labels(sheet, &layout, picked, shell.hover);
                     paint::map(&layout, picked, shell.hover, |a, b| chart.tied(a, b))
+                }
+                View::Flow => {
+                    let plan = Plan::of(sheet, width, height);
+                    names = flow_labels(sheet, &plan, picked, shell.hover, shell.screen.lang);
+                    paint::flow(&plan, picked, shell.hover, |n| {
+                        sheet.steps.get(n).is_some_and(|step| step.deleted)
+                    })
                 }
             },
             _ => Vec::new(),
@@ -321,6 +332,17 @@ fn write(shell: &Shell) {
     );
     let lands = shell.screen.sheet().map(map::counts);
     let (islands, plots) = (count(lands.map(|l| l.0)), count(lands.map(|l| l.1)));
+    // 流れの数は、流れの答え（`/api/flow`）を読む見方でだけ書く。
+    let flows = shell
+        .screen
+        .sheet()
+        .filter(|_| shell.screen.view == View::Flow)
+        .map(flow::counts);
+    let (lanes, steps, pending) = (
+        count(flows.map(|f| f.0)),
+        count(flows.map(|f| f.1)),
+        count(flows.map(|f| f.2)),
+    );
     let data = body.dataset();
     for (name, value) in [
         ("lang", status.lang),
@@ -335,6 +357,9 @@ fn write(shell: &Shell) {
         ("lines", lines.as_str()),
         ("islands", islands.as_str()),
         ("plots", plots.as_str()),
+        ("lanes", lanes.as_str()),
+        ("steps", steps.as_str()),
+        ("pending", pending.as_str()),
         ("quads", quads.as_str()),
     ] {
         if let Err(error) = data.set(name, value) {

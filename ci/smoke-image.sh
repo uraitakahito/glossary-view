@@ -85,10 +85,12 @@ fi
 test "$(grep -oiE '<script[^>]*>' "$tmp/stars.html")" = '<script type="module" src="/boot.js">' || ng "/stars の script が、決まった 1 つでない"
 grep -qF '<script type="module" src="/boot.js"></script>' "$tmp/stars.html" || ng "/stars に中身のある（inline の）script がある"
 grep -qF 'href="/licenses/glossary-view-web.third-party.txt"' "$tmp/stars.html" || ng "/stars が許しの文の一覧を指していない"
-# 地図の入口（/map）は、星図と同じ HTML と、同じ CSP。
-curl -fsS -D "$tmp/map-head.txt" -o "$tmp/map.html" "$url/map"
-cmp -s "$tmp/stars.html" "$tmp/map.html" || ng "/map の HTML が /stars と違う"
-grep -qixF "content-security-policy: $screen_csp" < <(tr -d '\r' <"$tmp/map-head.txt") || ng "/map の CSP が決まりと違う"
+# 地図と流れの入口（/map・/flow）は、星図と同じ HTML と、同じ CSP。
+for view in map flow; do
+  curl -fsS -D "$tmp/$view-head.txt" -o "$tmp/$view.html" "$url/$view"
+  cmp -s "$tmp/stars.html" "$tmp/$view.html" || ng "/$view の HTML が /stars と違う"
+  grep -qixF "content-security-policy: $screen_csp" < <(tr -d '\r' <"$tmp/$view-head.txt") || ng "/$view の CSP が決まりと違う"
+done
 curl -fsS -D "$tmp/boot-head.txt" -o /dev/null "$url/boot.js"
 grep -qi '^content-type: text/javascript' < <(tr -d '\r' <"$tmp/boot-head.txt") || ng "/boot.js の型が text/javascript でない"
 # 絵の画面の wasm: 型が application/wasm で、頭の 4 byte が wasm の印（\0asm）で、10 KB より大きい（代わりの物は 100 byte ほど）。
@@ -105,9 +107,11 @@ if grep -qF 'ci/build-web.sh' "$tmp/screen.js"; then
   ng "/screen.js が代わりの物"
 fi
 # 絵の画面が読むパス: 聞く先が image の中に無いので、503 で、読めなかった訳の JSON。
-status=$(curl -sS -o "$tmp/catalog.json" -w '%{http_code}' "$url/api/catalog")
-[ "$status" = 503 ] || ng "/api/catalog が 503 でない: $status"
-jq -e '.trouble == "unreachable"' "$tmp/catalog.json" >/dev/null || ng "/api/catalog の訳が違う: $(cat "$tmp/catalog.json")"
+for api in catalog flow; do
+  status=$(curl -sS -o "$tmp/$api.json" -w '%{http_code}' "$url/api/$api")
+  [ "$status" = 503 ] || ng "/api/$api が 503 でない: $status"
+  jq -e '.trouble == "unreachable"' "$tmp/$api.json" >/dev/null || ng "/api/$api の訳が違う: $(cat "$tmp/$api.json")"
+done
 # 絵の画面と一緒に配る物の許しの文（/licenses/<名>）: 画面の crate の一覧は text で、Rust の std の HTML は、画面より狭い CSP で返る。
 # 決めた名のほか（server だけの一覧・musl の文・path の形）は 404。
 licenses_csp="default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"

@@ -5,12 +5,14 @@
 //!   （`/licenses/<名>`。`licenses.rs`）。
 //! - glossary-server を読む所（[`upstream`]）と、読んだ用語集と用語の控え（[`shelf`]）。
 //! - 頁（`pages.rs`）: 一覧（`/`）と、用語 1 つの頁（`/glossary/<項>`）。server が HTML を組む（字は [`words`]、説明は [`markdown`]）。
-//! - 絵の画面が読むパス（`/api/catalog`。[`sheet`]。控えを、絵に要る欄だけの JSON にして返す）。
+//! - 絵の画面が読むパス（`/api/catalog`。[`sheet`]。控えを、絵に要る欄だけの JSON にして返す）と、
+//!   それに版の上がりと承認待ちの提案を足すパス（`/api/flow`。[`history`]。流れの見方が読む）。
 //!
 //! disk には何も書かない（読んだ答えを memory に控えるだけ）。鍵も token も持たない。
 pub mod config;
 mod errors;
 mod guard;
+pub mod history;
 mod licenses;
 pub mod markdown;
 mod pages;
@@ -40,7 +42,7 @@ pub use crate::licenses::{DEFAULT_DIR as DEFAULT_LICENSES_DIR, HTML_CSP as LICEN
 /// 自分の CSP を付けない HTML の答えには、アクセス制御の層（`guard::stamp`）がこれを付ける。
 pub const CSP: &str = "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
-/// 絵の画面の入口（`/stars`・`/map`）の応答に付ける Content-Security-Policy。頁の CSP に、同じ源の script と通信を足した物。
+/// 絵の画面の入口（`/stars`・`/map`・`/flow`）の応答に付ける Content-Security-Policy。頁の CSP に、同じ源の script と通信を足した物。
 /// 絵の画面は WebAssembly で配るので、`'wasm-unsafe-eval'` で wasm を組んで動かすことだけを許す。
 /// JavaScript の `eval`（`'unsafe-eval'`）と、inline の script・`<style>`・要素の `style` 属性は許さない。
 pub const SCREEN_CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -96,6 +98,11 @@ pub fn app_with(config: Config) -> Router {
         upstream::Upstream::new(&config.upstream),
         config.keep,
     ));
+    let history = Arc::new(history::History::new(
+        upstream::Upstream::new(&config.upstream),
+        config.keep,
+    ));
+    let flow_shelf = shelf.clone();
     let licenses_dir = Arc::new(config.licenses_dir);
     let mut router = Router::new()
         .route("/healthz", get(healthz))
@@ -104,6 +111,10 @@ pub fn app_with(config: Config) -> Router {
         .route(glossary_view_core::sheet::API, get(sheet::sheet))
         .fallback(pages::not_found)
         .with_state(shelf)
+        .route(
+            glossary_view_core::sheet::FLOW_API,
+            get(move || history::flow(flow_shelf.clone(), history.clone())),
+        )
         .route(
             licenses::PATH,
             get(move |Path(name): Path<String>| async move {
