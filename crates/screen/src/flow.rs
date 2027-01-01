@@ -2,8 +2,11 @@
 //!
 //! - 用語集 1 つが帯 1 本（用語か、承認待ちの提案の在る用語集だけ。名の順に上から）。帯の中に、用語 1 つが行 1 本（名の順に上から）。
 //!   今の用語に無い用語への提案（新しく作る提案）と、用語集への提案は、帯のいちばん下の行に置く。
-//! - 横は時間（UTC）。答え（[`Sheet`]）の中の、いちばん古い時刻を左の端、いちばん新しい時刻を右の端にする
-//!   （全てが同じ時刻なら、真ん中）。今の時刻は使わない（同じ答えと同じ大きさなら、同じ形）。
+//! - 横は時間（UTC）の順。答え（[`Sheet`]）の中の、いちばん古い時刻を左の端、いちばん新しい時刻を右の端にする
+//!   （全てが同じ時刻なら、真ん中に寄せる）。今の時刻は使わない（同じ答えと同じ大きさなら、同じ形）。
+//! - 点どうしの横の間は、時刻の差に合わせる。ただし、点が重ならないように、隣の点との間を [`MIN_GAP`] より狭くしない
+//!   （その分、空いた時間を詰める。[`spread`]）。同じ時刻（秒まで同じ）の点は、行の順（上から）に右へずらして並べ、
+//!   その下に「ここは同じ時刻」の印（[`Span`]）を引く。目盛りは、時刻ごとに 1 つ（字が重なる所と、字が前と同じ所は間引く）。
 //! - 点は、版 1 つ（[`Mark::Step`]）か、承認待ちの提案 1 つ（[`Mark::Pending`]）。
 use glossary_view_core::sheet::Sheet;
 
@@ -24,8 +27,23 @@ const PAD: f32 = 22.0;
 /// 点を押せる近さ（px）。
 const REACH: f32 = 12.0;
 
-/// 目盛りの数（時刻に幅が在る時）。
-const TICKS: usize = 5;
+/// 隣の点との横の間の下の限り（px。点の光の芯が重ならない間）。点が多くて幅に入らなければ、幅を点の数で割った間にする。
+pub const MIN_GAP: f32 = 10.0;
+
+/// 目盛りの字どうしの間の下の限り（px）。これより近い目盛りは間引く。
+const TICK_GAP: f32 = 110.0;
+
+/// 目盛りの字の細かさ（答えの中の時刻の幅で決める）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Grain {
+    /// 2 日から: `2026-12-26`。
+    #[default]
+    Day,
+    /// 1 時間から: `12-26 09:30`。
+    Minute,
+    /// 1 時間より短い: `09:30:05`（日付は書かない。字が長いと、端の目盛りが枠からはみ出す）。
+    Second,
+}
 
 /// 点の種類。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,10 +103,81 @@ pub struct Plan {
     pub dots: Vec<Dot>,
     /// 目盛り（左から）。時刻が 1 つも無ければ空。
     pub ticks: Vec<Tick>,
+    /// 同じ時刻の点が 2 つ以上並ぶ所（左から）。
+    pub spans: Vec<Span>,
     /// 目盛りの字を置く高さ（px）。
     pub axis: f32,
-    /// 時刻の幅が 2 日より短い（目盛りに時と分まで書く）。
-    pub fine: bool,
+    /// 目盛りの字の細かさ。
+    pub grain: Grain,
+}
+
+/// 同じ時刻の点が並ぶ所（点は、行の順に右へずらしてある）。帯の下に、この幅の印を引く。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Span {
+    pub from: f32,
+    pub to: f32,
+    pub y: f32,
+}
+
+/// 点の横の場所（0 から `width` まで）を決める。`times` は、古い順に並べた点の時刻。
+///
+/// 隣の点との間は、時刻の差に合わせる。ただし `floor` より狭い間は `floor` に広げ、その分を、広い間から同じ割合で詰める
+/// （詰めた間が `floor` を下回れば、それも `floor` にして、やり直す）。全ての間が `floor` になって幅が余れば、真ん中に寄せる。
+pub fn spread(times: &[i64], width: f32, floor: f32) -> Vec<f32> {
+    let Some((first, last)) = times.first().zip(times.last()) else {
+        return Vec::new();
+    };
+    let between = times.len() - 1;
+    if between == 0 {
+        return vec![width / 2.0];
+    }
+    let floor = floor.min(width / between as f32).max(0.0);
+    let whole = (last - first).max(1) as f64;
+    let linear: Vec<f32> = times
+        .windows(2)
+        .map(|pair| ((pair[1] - pair[0]) as f64 / whole * f64::from(width)) as f32)
+        .collect();
+    // 下の限りに合わせた間（`true`）と、残りの幅を時刻の差の割合で分ける間。
+    let mut pinned = vec![false; between];
+    let mut scale = 1.0_f32;
+    loop {
+        let fixed = pinned.iter().filter(|p| **p).count() as f32 * floor;
+        let free: f32 = linear
+            .iter()
+            .zip(&pinned)
+            .filter(|(_, p)| !**p)
+            .map(|(gap, _)| *gap)
+            .sum();
+        scale = if free > 0.0 {
+            ((width - fixed) / free).max(0.0)
+        } else {
+            scale
+        };
+        let mut changed = false;
+        for (gap, pin) in linear.iter().zip(pinned.iter_mut()) {
+            if !*pin && gap * scale < floor {
+                *pin = true;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let gaps: Vec<f32> = linear
+        .iter()
+        .zip(&pinned)
+        .map(|(gap, pin)| if *pin { floor } else { gap * scale })
+        .collect();
+    let total: f32 = gaps.iter().sum();
+    let mut x = ((width - total) / 2.0).max(0.0);
+    let mut out = Vec::with_capacity(times.len());
+    out.push(x);
+    for gap in gaps {
+        x += gap;
+        out.push(x);
+    }
+    out
 }
 
 /// 帯・版・承認待ちの提案の数。canvas の大きさに依らない。
@@ -132,25 +221,7 @@ impl Plan {
         if rows.is_empty() {
             return Self::default();
         }
-        // 時間の幅。
-        let times = || {
-            sheet
-                .steps
-                .iter()
-                .map(|s| s.at)
-                .chain(sheet.pending.iter().map(|p| p.at))
-        };
-        let (start, end) = (times().min(), times().max());
         let (left, right) = (MARGIN + PAD, (width - MARGIN - PAD).max(MARGIN + PAD));
-        let place = |at: i64| -> f32 {
-            match (start, end) {
-                (Some(start), Some(end)) if end > start => {
-                    let part = (at - start) as f64 / (end - start) as f64;
-                    left + (right - left) * part as f32
-                }
-                _ => (left + right) / 2.0,
-            }
-        };
         // 帯: 行の数に合わせて高さを分ける。
         let count =
             |(_, terms, extra): &(usize, Vec<usize>, bool)| terms.len() + usize::from(*extra);
@@ -161,7 +232,6 @@ impl Plan {
         let each = ((room - gaps - titles) / total.max(1) as f32).max(0.0);
         let mut plan = Self {
             axis: MARGIN + room + 6.0,
-            fine: matches!((start, end), (Some(s), Some(e)) if e - s < 2 * 86_400_000),
             ..Self::default()
         };
         // 用語ごとの行の高さと、用語の無い提案の行の高さ（帯ごと）。
@@ -199,7 +269,7 @@ impl Plan {
                 mark: Mark::Step(n),
                 term: Some(term),
                 glossary: glossary_of(term),
-                x: place(step.at),
+                x: 0.0,
                 y: term_y[term],
             });
         }
@@ -221,10 +291,60 @@ impl Plan {
                 mark: Mark::Pending(n),
                 term,
                 glossary,
-                x: place(pending.at),
+                x: 0.0,
                 y,
             });
         }
+        // 点の横の場所: 古い順（同じ時刻は、行の順に上から）に並べて、間を決める。
+        // 「同じ時刻」は、秒まで同じ物（目盛りの字は、細かくても秒まで）。
+        let at = |dot: &Dot| match dot.mark {
+            Mark::Step(n) => sheet.steps[n].at,
+            Mark::Pending(n) => sheet.pending[n].at,
+        };
+        let mut order: Vec<usize> = (0..plan.dots.len()).collect();
+        order.sort_by(|a, b| {
+            let (a, b) = (&plan.dots[*a], &plan.dots[*b]);
+            second(at(a))
+                .cmp(&second(at(b)))
+                .then(a.y.total_cmp(&b.y))
+                .then(at(a).cmp(&at(b)))
+        });
+        let times: Vec<i64> = order
+            .iter()
+            .map(|n| second(at(&plan.dots[*n])) * 1000)
+            .collect();
+        let xs = spread(&times, right - left, MIN_GAP);
+        for (n, x) in order.iter().zip(&xs) {
+            plan.dots[*n].x = left + x;
+        }
+        // 目盛りと、同じ時刻の点が並ぶ所の印。時刻ごとに、その時刻の点の真ん中に置く。
+        plan.grain = match times.first().zip(times.last()) {
+            Some((first, last)) if last - first >= 2 * 86_400_000 => Grain::Day,
+            Some((first, last)) if last - first >= 3_600_000 => Grain::Minute,
+            _ => Grain::Second,
+        };
+        let mut from = 0;
+        while from < times.len() {
+            let until = from
+                + times[from..]
+                    .iter()
+                    .take_while(|t| **t == times[from])
+                    .count();
+            let (a, b) = (left + xs[from], left + xs[until - 1]);
+            plan.ticks.push(Tick {
+                x: (a + b) / 2.0,
+                at: times[from],
+            });
+            if until - from > 1 {
+                plan.spans.push(Span {
+                    from: a,
+                    to: b,
+                    y: plan.axis - 3.0,
+                });
+            }
+            from = until;
+        }
+        plan.ticks = thin(&plan.ticks, plan.grain);
         // 用語の行の線。
         for (term, &y) in term_y.iter().enumerate() {
             let xs = || {
@@ -241,22 +361,6 @@ impl Plan {
                     from,
                     to,
                     y,
-                });
-            }
-        }
-        // 目盛り。
-        if let (Some(start), Some(end)) = (start, end) {
-            if end > start {
-                plan.ticks = (0..TICKS)
-                    .map(|n| {
-                        let at = start + (end - start) * n as i64 / (TICKS as i64 - 1);
-                        Tick { x: place(at), at }
-                    })
-                    .collect();
-            } else {
-                plan.ticks.push(Tick {
-                    x: place(start),
-                    at: start,
                 });
             }
         }
@@ -289,25 +393,55 @@ fn civil(days: i64) -> (i64, i64, i64) {
     (yoe + era * 400 + i64::from(month <= 2), month, day)
 }
 
-/// 時刻（UNIX のミリ秒）の字（UTC）。`fine` なら `12-26 09:30`、そうでなければ `2026-12-26`。
-pub fn stamp(at: i64, fine: bool) -> String {
+/// 時刻（UNIX のミリ秒）の秒。
+fn second(at: i64) -> i64 {
+    at.div_euclid(1000)
+}
+
+/// 字が重なる目盛りと、字が前と同じ目盛りを間引く。左から、前に残した目盛りと [`TICK_GAP`] より離れ、字が違う物を残す。
+/// 右の端の目盛りは、字が前と違えば必ず残す（近すぎる手前の目盛りを外す）。
+fn thin(ticks: &[Tick], grain: Grain) -> Vec<Tick> {
+    let same = |a: &Tick, b: &Tick| stamp(a.at, grain) == stamp(b.at, grain);
+    let mut kept: Vec<Tick> = Vec::new();
+    for tick in ticks {
+        if kept
+            .last()
+            .is_none_or(|last| tick.x - last.x >= TICK_GAP && !same(tick, last))
+        {
+            kept.push(*tick);
+        }
+    }
+    if let Some(last) = ticks.last()
+        && kept.last().is_some_and(|k| !same(k, last))
+    {
+        while kept.last().is_some_and(|k| last.x - k.x < TICK_GAP) {
+            kept.pop();
+        }
+        kept.push(*last);
+    }
+    kept
+}
+
+/// 時刻（UNIX のミリ秒）の字（UTC）。細かさ（[`Grain`]）で、`2026-12-26`・`12-26 09:30`・`09:30:05`。
+pub fn stamp(at: i64, grain: Grain) -> String {
     let seconds = at.div_euclid(1000);
     let (year, month, day) = civil(seconds.div_euclid(86_400));
     let of_day = seconds.rem_euclid(86_400);
-    if fine {
-        format!(
-            "{month:02}-{day:02} {:02}:{:02}",
-            of_day / 3600,
-            of_day % 3600 / 60
-        )
-    } else {
-        format!("{year:04}-{month:02}-{day:02}")
+    let (hour, minute, second) = (of_day / 3600, of_day % 3600 / 60, of_day % 60);
+    match grain {
+        Grain::Day => format!("{year:04}-{month:02}-{day:02}"),
+        Grain::Minute => format!("{month:02}-{day:02} {hour:02}:{minute:02}"),
+        Grain::Second => format!("{hour:02}:{minute:02}:{second:02}"),
     }
 }
 
 /// 時刻（UNIX のミリ秒）の字（UTC。`2026-12-26 09:30 UTC`）。
 pub fn when(at: i64) -> String {
-    format!("{} {} UTC", stamp(at, false), &stamp(at, true)[6..])
+    format!(
+        "{} {} UTC",
+        stamp(at, Grain::Day),
+        &stamp(at, Grain::Minute)[6..]
+    )
 }
 
 #[cfg(test)]
@@ -374,24 +508,109 @@ pub(crate) mod tests {
         }
     }
 
+    fn near(a: f32, b: f32) -> bool {
+        (a - b).abs() < 0.01
+    }
+
     #[test]
-    fn 横は時間で_古い物が左_新しい物が右() {
+    fn 横は時間の順で_古い物が左_新しい物が右() {
         let plan = Plan::of(&flowing(), 800.0, 600.0);
         let x = |mark: Mark| plan.dots.iter().find(|d| d.mark == mark).unwrap().x;
         // いちばん古い版が左の端、いちばん新しい提案が右の端。
-        assert_eq!(x(Mark::Step(0)), MARGIN + PAD);
-        assert_eq!(x(Mark::Pending(1)), 800.0 - MARGIN - PAD);
-        // 同じ時刻の版は、同じ横の位置。
-        assert_eq!(x(Mark::Step(1)), x(Mark::Step(2)));
-        assert_eq!(x(Mark::Step(1)), x(Mark::Step(3)));
+        assert!(near(x(Mark::Step(0)), MARGIN + PAD));
+        assert!(near(x(Mark::Pending(1)), 800.0 - MARGIN - PAD));
         assert!(x(Mark::Step(0)) < x(Mark::Step(1)));
-        assert!(x(Mark::Step(1)) < x(Mark::Pending(0)));
+        assert!(x(Mark::Step(3)) < x(Mark::Pending(0)));
         assert!(x(Mark::Pending(0)) < x(Mark::Pending(1)));
-        // 10 日の幅を、日付の目盛り 5 つに分ける。
-        assert!(!plan.fine);
-        assert_eq!(plan.ticks.len(), 5);
-        assert_eq!(stamp(plan.ticks[0].at, plan.fine), "2026-12-20");
-        assert_eq!(stamp(plan.ticks[4].at, plan.fine), "2026-12-30");
+        // 同じ時刻の版 3 つは、重ねずに、行の順（上から）に右へずらす。
+        assert!(near(x(Mark::Step(2)) - x(Mark::Step(1)), MIN_GAP));
+        assert!(near(x(Mark::Step(3)) - x(Mark::Step(2)), MIN_GAP));
+        // その下に「ここは同じ時刻」の印が 1 つ（初めの点から終わりの点まで）。
+        assert_eq!(plan.spans.len(), 1);
+        assert!(near(plan.spans[0].from, x(Mark::Step(1))));
+        assert!(near(plan.spans[0].to, x(Mark::Step(3))));
+        // 間は時刻の差に合わせる: 6 日の間は、2 日の間のおよそ 3 倍。
+        let (long, short) = (
+            x(Mark::Step(1)) - x(Mark::Step(0)),
+            x(Mark::Pending(1)) - x(Mark::Pending(0)),
+        );
+        assert!((long / short - 3.0).abs() < 0.01, "{long} {short}");
+        // 目盛りは時刻ごとに 1 つ（10 日の幅なので、日付）。同じ時刻の点の目盛りは、その真ん中。
+        assert_eq!(plan.grain, Grain::Day);
+        let labels: Vec<String> = plan.ticks.iter().map(|t| stamp(t.at, plan.grain)).collect();
+        assert_eq!(
+            labels,
+            ["2026-12-20", "2026-12-26", "2026-12-28", "2026-12-30"]
+        );
+        assert!(near(plan.ticks[1].x, x(Mark::Step(2))));
+    }
+
+    #[test]
+    fn 点の間は_時刻の差に合わせ_狭い所だけ下の限りまで広げる() {
+        // 間が広ければ、時刻の差のまま。
+        assert_eq!(spread(&[0, 50, 100], 200.0, 10.0), [0.0, 100.0, 200.0]);
+        // 同じ時刻と、近い時刻は、下の限りまで広げる。その分、広い間を詰める（端は動かない）。
+        let xs = spread(&[0, 0, 1, 1000], 300.0, 10.0);
+        assert!(near(xs[0], 0.0) && near(xs[1], 10.0) && near(xs[2], 20.0) && near(xs[3], 300.0));
+        // 詰めた間が下の限りを下回れば、それも下の限りにする。
+        let xs = spread(&[0, 0, 0, 0, 40, 1000], 100.0, 10.0);
+        assert!(xs.windows(2).all(|p| p[1] - p[0] > 9.99), "{xs:?}");
+        assert!(near(xs[5], 100.0));
+        // 点が多くて幅に入らなければ、幅を等しく分ける。
+        assert_eq!(
+            spread(&[0, 0, 0, 0, 0], 20.0, 10.0),
+            [0.0, 5.0, 10.0, 15.0, 20.0]
+        );
+        // 全てが同じ時刻で幅が余れば、真ん中に寄せる。1 つだけなら、真ん中。
+        assert_eq!(spread(&[7, 7, 7], 100.0, 10.0), [40.0, 50.0, 60.0]);
+        assert_eq!(spread(&[7], 100.0, 10.0), [50.0]);
+        assert!(spread(&[], 100.0, 10.0).is_empty());
+        assert_eq!(spread(&[1, 2], 0.0, 10.0), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn 字が重なる目盛りと_字が同じ目盛りは間引き_右の端は残す() {
+        // 時刻は、場所 1px が 1 秒。
+        let tick = |x: f32| Tick {
+            x,
+            at: x as i64 * 1000,
+        };
+        let xs = |ticks: &[Tick]| -> Vec<f32> { ticks.iter().map(|t| t.x).collect() };
+        let all = [0.0, 50.0, 120.0, 200.0, 300.0, 380.0].map(tick);
+        // 0 の次は 120、その次は 300。380 は 300 に近いので、300 を外して 380 を残す。
+        assert_eq!(xs(&thin(&all, Grain::Second)), [0.0, 120.0, 380.0]);
+        assert_eq!(xs(&thin(&[0.0, 50.0].map(tick), Grain::Second)), [50.0]);
+        assert_eq!(xs(&thin(&[5.0].map(tick), Grain::Second)), [5.0]);
+        assert!(thin(&[], Grain::Second).is_empty());
+        // 字が同じ（分まで書く時の、同じ分の中）目盛りは、離れていても 1 つだけ残す（初めの物）。
+        assert_eq!(xs(&thin(&[0.0, 30.0].map(tick), Grain::Minute)), [0.0]);
+        let far = [
+            tick(0.0),
+            Tick {
+                x: 400.0,
+                at: 30_000,
+            },
+            Tick {
+                x: 800.0,
+                at: 60_000,
+            },
+        ];
+        assert_eq!(xs(&thin(&far, Grain::Minute)), [0.0, 800.0]);
+    }
+
+    #[test]
+    fn 秒まで同じ時刻は_同じ時刻として並べる() {
+        let mut sheet = flowing();
+        sheet.pending.clear();
+        // 用語 0・1・2 の版が、同じ秒の中で、行の順と逆の順に上がった。
+        sheet.steps[1].at = BASE + 900;
+        sheet.steps[2].at = BASE + 500;
+        sheet.steps[3].at = BASE + 100;
+        let plan = Plan::of(&sheet, 800.0, 600.0);
+        let x = |mark: Mark| plan.dots.iter().find(|d| d.mark == mark).unwrap().x;
+        assert!(x(Mark::Step(1)) < x(Mark::Step(2)) && x(Mark::Step(2)) < x(Mark::Step(3)));
+        assert_eq!((plan.spans.len(), plan.ticks.len()), (1, 2));
+        assert_eq!(plan.ticks[1].at, BASE);
     }
 
     #[test]
@@ -425,15 +644,17 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn 全てが同じ時刻なら_真ん中に置き_目盛りは_1_つ() {
+    fn 全てが同じ時刻なら_真ん中に寄せて並べ_目盛りは_1_つ() {
         let mut sheet = flowing();
         sheet.steps.remove(0);
         sheet.pending.clear();
         let plan = Plan::of(&sheet, 800.0, 600.0);
-        assert!(plan.dots.iter().all(|d| d.x == 400.0));
-        assert_eq!(plan.ticks.len(), 1);
-        assert!(plan.fine);
-        assert_eq!(stamp(plan.ticks[0].at, plan.fine), "12-26 00:00");
+        let xs: Vec<f32> = plan.dots.iter().map(|d| d.x).collect();
+        assert_eq!(xs, [390.0, 400.0, 410.0]);
+        assert_eq!((plan.ticks.len(), plan.spans.len()), (1, 1));
+        assert_eq!(plan.ticks[0].x, 400.0);
+        assert_eq!(plan.grain, Grain::Second);
+        assert_eq!(stamp(plan.ticks[0].at, plan.grain), "00:00:00");
     }
 
     #[test]
@@ -450,13 +671,14 @@ pub(crate) mod tests {
 
     #[test]
     fn 時刻の字は_utc() {
-        assert_eq!(stamp(BASE, false), "2026-12-26");
-        assert_eq!(stamp(BASE + 34_200_000, true), "12-26 09:30");
+        assert_eq!(stamp(BASE, Grain::Day), "2026-12-26");
+        assert_eq!(stamp(BASE + 34_200_000, Grain::Minute), "12-26 09:30");
+        assert_eq!(stamp(BASE + 34_205_999, Grain::Second), "09:30:05");
         assert_eq!(when(BASE + 34_200_000), "2026-12-26 09:30 UTC");
-        assert_eq!(stamp(0, false), "1970-01-01");
+        assert_eq!(stamp(0, Grain::Day), "1970-01-01");
         // うるう年の 2 月の終わりと、年の変わり目。
-        assert_eq!(stamp(1_709_164_800_000, false), "2024-02-29");
-        assert_eq!(stamp(1_798_761_599_000, true), "12-31 23:59");
-        assert_eq!(stamp(1_798_761_600_000, false), "2027-01-01");
+        assert_eq!(stamp(1_709_164_800_000, Grain::Day), "2024-02-29");
+        assert_eq!(stamp(1_798_761_599_000, Grain::Minute), "12-31 23:59");
+        assert_eq!(stamp(1_798_761_600_000, Grain::Day), "2027-01-01");
     }
 }

@@ -8,5 +8,5 @@ glossary-view は、用語集（glossary）の画面。正本を持つ [glossary
 - サーバーは、glossary-server の読む操作 4 つ（用語集の一覧・用語集ごとの用語の一覧・用語の版の履歴・提案の一覧）を呼び、全ての用語集と用語を短く控える（10 秒）。版の履歴と承認待ちの提案は、流れだけが使う。用語どうしの結びは、説明の中の link から拾う。glossary-server には読むだけで、書かない。聞く先は設定 `GLOSSARY_VIEW_UPSTREAM_URL`（[動かす](run.md)）。
 - 絵（星図・地図・流れ）は、描く所を WebGL2、字と押す物を HTML にする。
 - データは持たない（読んだ用語集と用語を、memory に控えるだけ。disk には書かない）。鍵も token も持たない。
-- 版は `0.1.0`（一覧と用語 1 つの頁）・`0.2.0`（星図）・`0.3.0`（地図と流れ）。版ごとの変わりは [CHANGELOG.md](https://github.com/uraitakahito/glossary-view/blob/main/CHANGELOG.md)。
+- 版は `0.1.0`（一覧と用語 1 つの頁）・`0.2.0`（星図）・`0.3.0`（地図と流れ）・`0.3.1`（流れの点の並べ方）。版ごとの変わりは [CHANGELOG.md](https://github.com/uraitakahito/glossary-view/blob/main/CHANGELOG.md)。
 - license は MIT。
