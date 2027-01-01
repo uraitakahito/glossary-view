@@ -43,6 +43,8 @@ pub struct Config {
     pub timeout: Duration,
     /// glossary-server の API の聞く先（`http://<host>:<port>`。既定は [`config::DEFAULT_UPSTREAM_URL`]）。
     pub upstream: String,
+    /// 読んだ控えを、読み直さずに使う長さ（既定は [`shelf::KEEP`]。試験は短くする）。
+    pub keep: Duration,
 }
 
 impl Default for Config {
@@ -50,6 +52,7 @@ impl Default for Config {
         Self {
             timeout: REQUEST_TIMEOUT,
             upstream: config::DEFAULT_UPSTREAM_URL.to_owned(),
+            keep: shelf::KEEP,
         }
     }
 }
@@ -71,7 +74,10 @@ pub fn app() -> Router {
 
 /// 動かす Router（設定を渡す）。
 pub fn app_with(config: Config) -> Router {
-    let shelf = Arc::new(shelf::Shelf::new(upstream::Upstream::new(&config.upstream)));
+    let shelf = Arc::new(shelf::Shelf::with_keep(
+        upstream::Upstream::new(&config.upstream),
+        config.keep,
+    ));
     let mut router = Router::new()
         .route("/healthz", get(healthz))
         .route("/", get(pages::index))

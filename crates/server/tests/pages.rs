@@ -332,6 +332,37 @@ async fn 呼ぶ先を読めなければ_503_の頁で_訳を出す() {
 }
 
 #[tokio::test]
+async fn 読み直せない時は_前の控えを出し_頁の頭に訳を出す() {
+    let fake = sample().await;
+    let app = glossary_view::app_with(glossary_view::Config {
+        upstream: fake.api.clone(),
+        keep: std::time::Duration::from_millis(1),
+        ..glossary_view::Config::default()
+    });
+    let (status, _, html) = get(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!html.contains("class=\"notice\""), "{html}");
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    fake.behave(Behavior {
+        status: Some(500),
+        ..Behavior::default()
+    });
+    let notice = "<p class=\"notice\" role=\"status\">今は用語集を読み直せないので、前に読んだ中身を出しています。 用語集のサーバーが、誤りを返しました（500）。</p>";
+    for path in ["/", "/?q=alpha", "/glossary/first.alpha"] {
+        let (status, headers, html) = get(&app, path).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        page(&headers, &html, "ja");
+        assert!(html.contains(notice), "{path}: {html}");
+        assert!(html.contains("first.alpha"), "{path}: {html}");
+    }
+    // 無い用語の頁（404）にも、知らせを出す。
+    let (status, _, html) = get(&app, "/glossary/first.missing").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(html.contains(notice), "{html}");
+    assert!(html.contains("まだ取り込まれていません"), "{html}");
+}
+
+#[tokio::test]
 async fn head_は_get_と同じ状態と_header_で_本文なし() {
     let fake = sample().await;
     let app = app_reading(&fake.api);

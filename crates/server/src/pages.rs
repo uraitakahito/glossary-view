@@ -61,18 +61,20 @@ pub(crate) async fn term(
     let lang = lang_of(&headers);
     let words = lang.words();
     if split_fqn(&fqn).is_none() {
-        return missing(lang, &escape(words.bad_name));
+        return missing(lang, "", &escape(words.bad_name));
     }
     let reading = match shelf.read().await {
         Ok(reading) => reading,
         Err(trouble) => return troubled(lang, trouble),
     };
     let catalog = &reading.catalog;
-    let Some(term) = catalog.term(&fqn) else {
-        return missing(lang, &words.not_imported.replace("{name}", &escape(&fqn)));
-    };
     let mut body = String::new();
     stale(&mut body, &reading, words);
+    let Some(term) = catalog.term(&fqn) else {
+        // 前の控えで答えている時は、無い用語の頁にも知らせを出す（読み直せない間に足された用語かもしれない）。
+        let message = words.not_imported.replace("{name}", &escape(&fqn));
+        return missing(lang, &body, &message);
+    };
     let glossary_name = catalog
         .glossary(&term.glossary)
         .map_or(term.glossary.as_str(), |g| g.display_name.as_str());
@@ -118,7 +120,7 @@ pub(crate) async fn term(
 /// 無い道の頁（404）。
 pub(crate) async fn not_found(headers: HeaderMap) -> Response {
     let lang = lang_of(&headers);
-    missing(lang, lang.words().no_page)
+    missing(lang, "", lang.words().no_page)
 }
 
 fn lang_of(headers: &HeaderMap) -> Lang {
@@ -263,11 +265,11 @@ fn troubled(lang: Lang, trouble: Trouble) -> Response {
     )
 }
 
-/// 無い頁（404）。`message` は、escape 済みの字。
-fn missing(lang: Lang, message: &str) -> Response {
+/// 無い頁（404）。`notice` は頁の頭に出す HTML（無ければ空）、`message` は escape 済みの字。
+fn missing(lang: Lang, notice: &str, message: &str) -> Response {
     let words = lang.words();
     let body = format!(
-        r#"<h1>{}</h1><p>{message}</p><p><a href="/">{}</a></p>"#,
+        r#"{notice}<h1>{}</h1><p>{message}</p><p><a href="/">{}</a></p>"#,
         words.not_found_title, words.back_to_list
     );
     page(
@@ -357,10 +359,11 @@ fn instant(millis: i64) -> String {
 
 /// query（`a=1&b=2`）から、名 `name` の初めの値を取り出す（`+` は空白、`%XX` は byte に戻す。UTF-8 でなければ `None`）。
 fn param(query: &str, name: &str) -> Option<String> {
-    query.split('&').find_map(|pair| {
-        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        (key == name).then(|| decode(value)).flatten()
-    })
+    query
+        .split('&')
+        .map(|pair| pair.split_once('=').unwrap_or((pair, "")))
+        .find(|(key, _)| *key == name)
+        .and_then(|(_, value)| decode(value))
 }
 
 fn decode(value: &str) -> Option<String> {
@@ -411,6 +414,7 @@ mod tests {
         assert_eq!(param("q", "q").as_deref(), Some(""));
         assert_eq!(param("qq=1", "q"), None);
         assert_eq!(param("q=%ZZ", "q"), None);
+        assert_eq!(param("q=%ZZ&q=2", "q"), None);
         assert_eq!(param("q=%E8", "q"), None);
         assert_eq!(param("q=%", "q"), None);
     }

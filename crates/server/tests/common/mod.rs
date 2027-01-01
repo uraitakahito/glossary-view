@@ -29,6 +29,7 @@ pub fn app_timing(timeout: Duration) -> Router {
     glossary_view::app_with(glossary_view::Config {
         timeout,
         upstream: NO_UPSTREAM.to_owned(),
+        ..glossary_view::Config::default()
     })
 }
 
