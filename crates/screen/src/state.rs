@@ -1,6 +1,7 @@
 //! 画面の状態: 見方・読みの頼みと答え・`document.body` の `data-` の欄に書く字。ブラウザには触れない（native で試験する）。
 use glossary_view_core::sheet::{Refusal, Sheet};
 
+use crate::stars::Chart;
 use crate::words::{Lang, t, t_with};
 
 /// 読み直す間（ミリ秒）。用語集はゆっくり変わるので、1 分ごと。
@@ -130,6 +131,8 @@ pub struct Status {
     pub glossaries: String,
     pub terms: String,
     pub links: String,
+    /// 選んだ用語の名（`<用語集の名>.<用語の名>`。選んでいない・答えに無い時は空）。
+    pub selected: String,
 }
 
 /// 画面の状態。
@@ -139,6 +142,10 @@ pub struct Screen {
     pub view: View,
     pub canvas: Canvas,
     sheet: Option<Sheet>,
+    /// 答えから作った星図（答えが替わった時だけ作り直す）。
+    chart: Option<Chart>,
+    /// 選ぶよう頼まれた用語の名（URL の `#` の後ろ）。答えに無い間は、選んでいないと見る。
+    wanted: Option<String>,
     failure: Option<Failure>,
     /// 出した頼みの番号と、使った答えの番号（遅れて届いた古い答えを捨てる）。
     asked: u64,
@@ -169,6 +176,10 @@ impl Screen {
         match answer.and_then(|body| serde_json::from_slice(&body).map_err(|_| Failure::Unreadable))
         {
             Ok(sheet) => {
+                // 中身が同じなら、星図は作り直さない（1 分ごとの読み直しで、同じ計算を繰り返さない）。
+                if self.sheet.as_ref().map(shape) != Some(shape(&sheet)) {
+                    self.chart = Some(Chart::of(&sheet));
+                }
                 self.sheet = Some(sheet);
                 self.failure = None;
             }
@@ -181,6 +192,27 @@ impl Screen {
     /// いちばん新しく読めた答え。
     pub fn sheet(&self) -> Option<&Sheet> {
         self.sheet.as_ref()
+    }
+
+    /// いちばん新しく読めた答えの星図。
+    pub fn chart(&self) -> Option<&Chart> {
+        self.chart.as_ref()
+    }
+
+    /// 用語を選ぶ（`fqn` は `<用語集の名>.<用語の名>`。頭の `#` は外す。空なら、選ぶのをやめる）。
+    pub fn select(&mut self, fqn: &str) {
+        let fqn = fqn.trim_start_matches('#');
+        self.wanted = (!fqn.is_empty()).then(|| fqn.to_owned());
+    }
+
+    /// 選んだ用語の番号（答えの `terms` の中の番号）。選んでいない・答えに無い時は、無い。
+    pub fn selected(&self) -> Option<usize> {
+        let wanted = self.wanted.as_deref()?;
+        self.sheet
+            .as_ref()?
+            .terms
+            .iter()
+            .position(|term| term.fqn == wanted)
     }
 
     /// 読み直せなかった訳の字（画面のサーバーとの間の訳が先。無ければ、server が書いた訳）。
@@ -218,8 +250,24 @@ impl Screen {
             glossaries: count(sheet.map(|s| s.glossaries.len())),
             terms: count(sheet.map(|s| s.terms.len())),
             links: count(sheet.map(|s| s.links.len())),
+            selected: self
+                .selected()
+                .and_then(|n| sheet.map(|s| s.terms[n].fqn.clone()))
+                .unwrap_or_default(),
         }
     }
+}
+
+/// 星図の形を決める物（用語の名と用語集・結び）。
+fn shape(sheet: &Sheet) -> (Vec<(&str, u32)>, &[[u32; 2]]) {
+    (
+        sheet
+            .terms
+            .iter()
+            .map(|term| (term.fqn.as_str(), term.glossary))
+            .collect(),
+        &sheet.links,
+    )
 }
 
 #[cfg(test)]
@@ -349,6 +397,59 @@ pub(crate) mod tests {
         assert!(screen.answered(new, Ok(body())));
         assert!(!screen.answered(old, Err(Failure::Unreachable)));
         assert_eq!(screen.status().sheet, "ready");
+    }
+
+    #[test]
+    fn 用語を選ぶ() {
+        let mut screen = Screen::new(Lang::Ja, "/stars");
+        // 読める前に頼まれた名は、読めた時に選ばれる（URL の `#` で開いた時）。
+        screen.select("#example.beta");
+        assert_eq!(
+            (screen.selected(), screen.status().selected.as_str()),
+            (None, "")
+        );
+        let id = screen.fetch();
+        assert!(screen.answered(id, Ok(body())));
+        assert_eq!(screen.selected(), Some(1));
+        assert_eq!(screen.status().selected, "example.beta");
+        // 答えに無い名は、選んでいないと見る。
+        screen.select("example.none");
+        assert_eq!(
+            (screen.selected(), screen.status().selected.as_str()),
+            (None, "")
+        );
+        screen.select("example.gamma");
+        assert_eq!(screen.selected(), Some(2));
+        // 空の名で、選ぶのをやめる。
+        screen.select("#");
+        assert_eq!(screen.selected(), None);
+    }
+
+    #[test]
+    fn 星図は_答えの形が替わった時だけ作り直す() {
+        let mut screen = Screen::new(Lang::Ja, "/stars");
+        assert!(screen.chart().is_none());
+        let id = screen.fetch();
+        assert!(screen.answered(id, Ok(body())));
+        let first = screen.chart().unwrap().clone();
+        assert_eq!((first.stars.len(), first.lines.len()), (3, 2));
+        // 説明の字だけが替わった答え: 同じ星図。
+        let mut reworded = sheet();
+        reworded.terms[0].excerpt = "別の字。".to_owned();
+        let id = screen.fetch();
+        assert!(screen.answered(id, Ok(serde_json::to_vec(&reworded).unwrap())));
+        assert_eq!(screen.chart(), Some(&first));
+        assert_eq!(screen.sheet().unwrap().terms[0].excerpt, "別の字。");
+        // 結びが替わった答え: 作り直す。
+        let mut relinked = sheet();
+        relinked.links = vec![[0, 1]];
+        let id = screen.fetch();
+        assert!(screen.answered(id, Ok(serde_json::to_vec(&relinked).unwrap())));
+        assert_eq!(screen.chart().unwrap().lines, [[0, 1]]);
+        // 読み直せなくても、前の星図は残る。
+        let id = screen.fetch();
+        assert!(screen.answered(id, Err(Failure::Unreachable)));
+        assert_eq!(screen.chart().unwrap().lines, [[0, 1]]);
     }
 
     #[test]

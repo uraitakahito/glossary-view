@@ -187,6 +187,11 @@ async fn 用語の頁は_欄と説明と結びを出す() {
         "{html}"
     );
     assert!(html.contains("<code>first.alpha</code>"), "{html}");
+    // 星図で、この用語を選んで開く link。
+    assert!(
+        html.contains("<a class=\"on-stars\" href=\"/stars#first.alpha\">星図で見る</a>"),
+        "{html}"
+    );
     assert!(html.contains("<dt>状態</dt><dd>Approved</dd>"), "{html}");
     assert!(html.contains("<dt>版</dt><dd>0.1</dd>"), "{html}");
     assert!(
@@ -289,6 +294,7 @@ async fn 言語は_accept_language_で選ぶ() {
     page(&headers, &html, "en");
     assert!(html.contains("<dt>Status</dt>"), "{html}");
     assert!(html.contains("Terms that refer to this term"), "{html}");
+    assert!(html.contains("Show on the star map"), "{html}");
     let (status, headers, html) = send(&app, ask("/glossary/first.missing", Some("en"))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     page(&headers, &html, "en");

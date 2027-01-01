@@ -71,6 +71,8 @@ pub struct Words {
     pub glossary: &'static str,
     pub links_out: &'static str,
     pub links_in: &'static str,
+    /// 用語の頁から、星図でその用語を選んで開く link の字。
+    pub on_stars: &'static str,
     pub none: &'static str,
     pub not_found_title: &'static str,
     /// 用語が無い（`{name}` に用語の名）。
@@ -106,6 +108,7 @@ const JA: Words = Words {
     glossary: "用語集",
     links_out: "この用語が指す用語",
     links_in: "この用語を指す用語",
+    on_stars: "星図で見る",
     none: "ありません。",
     not_found_title: "頁がありません",
     not_imported: "用語「{name}」は、まだ取り込まれていません。",
@@ -139,6 +142,7 @@ const EN: Words = Words {
     glossary: "Glossary",
     links_out: "Terms this term refers to",
     links_in: "Terms that refer to this term",
+    on_stars: "Show on the star map",
     none: "None.",
     not_found_title: "Page not found",
     not_imported: "The term “{name}” has not been imported yet.",

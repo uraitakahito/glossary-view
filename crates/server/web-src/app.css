@@ -294,6 +294,45 @@ body[data-canvas="lost"] #screen {
   font-size: 13px;
 }
 
+/* 星の上では、押せる印。 */
+#screen.point {
+  cursor: pointer;
+}
+
+/* 星の横の名（canvas の上に重ねる。場所は、画面が CSSOM で置く。押す物ではないので、pointer は canvas へ通す）。 */
+#labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+body[data-canvas="off"] #labels,
+body[data-canvas="lost"] #labels {
+  display: none;
+}
+
+.label {
+  position: absolute;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgb(13 16 22 / 70%);
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.label.on {
+  font-weight: 700;
+}
+
+.on-stars {
+  margin-left: 12px;
+  font-size: 13px;
+}
+
 #list {
   box-sizing: border-box;
   width: min(420px, 42vw);
@@ -306,6 +345,111 @@ body[data-canvas="lost"] #screen {
 #list h2 {
   margin: 14px 0 4px;
   font-size: 14px;
+}
+
+/* 用語集の星の色（crates/screen/src/paint.rs の HUES と同じ順・同じ色）。 */
+#list h2[data-hue]::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--hue);
+}
+
+[data-hue="0"] {
+  --hue: #40d9cc;
+}
+
+[data-hue="1"] {
+  --hue: #ffb84d;
+}
+
+[data-hue="2"] {
+  --hue: #73bfff;
+}
+
+[data-hue="3"] {
+  --hue: #f273b3;
+}
+
+[data-hue="4"] {
+  --hue: #99e666;
+}
+
+[data-hue="5"] {
+  --hue: #bf99ff;
+}
+
+/* 選んだ用語（一覧の頭）。 */
+#list .hint {
+  margin: 12px 0 0;
+  color: var(--mute);
+  font-size: 13px;
+}
+
+#list .detail {
+  margin: 12px 0 4px;
+  padding: 4px 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+#list .detail h2 {
+  margin-top: 8px;
+  font-size: 16px;
+}
+
+#list .detail h3 {
+  margin: 10px 0 2px;
+  color: var(--mute);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+#list .detail p {
+  margin: 4px 0;
+}
+
+#list .detail .from {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--mute);
+  font-size: 12px;
+}
+
+#list .detail .excerpt {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+#list .detail .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  font-size: 13px;
+}
+
+#list .ties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+#list .pick {
+  margin-right: 6px;
+  color: var(--mute);
+}
+
+#list .row[aria-current="true"] .pick {
+  color: var(--fg);
 }
 
 #list .count {
