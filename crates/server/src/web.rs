@@ -1,4 +1,4 @@
-//! 代わりの画面を配るパス: `/`（HTML。作っている途中と書いた物）・`/app.css`・tab の印 `/favicon.svg`。
+//! 頁が指す file を配るパス: style `/app.css`・tab の印 `/favicon.svg`。
 //!
 //! 配る file は、binary に埋め込む（`web-src/` の物）。
 //! どれも `Cache-Control: no-cache` と、中身の写し（SHA-256 の頭）の `ETag` を付け、`If-None-Match` が合えば 304 で返す
@@ -20,18 +20,13 @@ pub(crate) struct Asset {
 }
 
 /// 配る file。
-pub(crate) const ASSETS: [Asset; 3] = [
-    Asset {
-        path: "/",
-        content_type: "text/html; charset=utf-8",
-        body: include_bytes!("../web-src/index.html"),
-    },
+pub(crate) const ASSETS: [Asset; 2] = [
     Asset {
         path: "/app.css",
         content_type: "text/css; charset=utf-8",
         body: include_bytes!("../web-src/app.css"),
     },
-    // tab の印。HTML が指す（無いと、ブラウザが `/favicon.ico` を取りに来て、console に 404 の誤りが出る）。
+    // tab の印。頁が指す（無いと、ブラウザが `/favicon.ico` を取りに来て、console に 404 の誤りが出る）。
     Asset {
         path: "/favicon.svg",
         content_type: "image/svg+xml",
@@ -40,7 +35,7 @@ pub(crate) const ASSETS: [Asset; 3] = [
 ];
 
 /// 配る file ごとの `ETag`（[`ASSETS`] と同じ並び。初めて要る時に 1 度だけ量る）。
-static ETAGS: LazyLock<[HeaderValue; 3]> = LazyLock::new(|| {
+static ETAGS: LazyLock<[HeaderValue; 2]> = LazyLock::new(|| {
     ASSETS.map(|asset| HeaderValue::from_str(&etag(asset.body)).expect("ETag は header に書ける字"))
 });
 

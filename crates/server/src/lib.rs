@@ -1,17 +1,22 @@
 //! glossary-view の server: 用語集（glossary）の画面を配る所。
 //!
 //! - 設定（[`config`]）・アクセス制御の層（`guard.rs`。断る答えの形は `errors.rs`）・`/healthz`・
-//!   代わりの画面を配るパス（`/` と、その style・tab の印。`web.rs`）。
-//! - glossary-server を読む所（[`upstream`]）と、読んだ用語集と用語の控え（[`shelf`]）。頁は、まだこれを使わない。
+//!   頁の style と tab の印を配るパス（`web.rs`）。
+//! - glossary-server を読む所（[`upstream`]）と、読んだ用語集と用語の控え（[`shelf`]）。
+//! - 頁（`pages.rs`）: 一覧（`/`）と、用語 1 つの頁（`/glossary/<項>`）。server が HTML を組む（字は [`words`]、説明は [`markdown`]）。
 //!
 //! disk には何も書かない（読んだ答えを memory に控えるだけ）。鍵も token も持たない。
 pub mod config;
 mod errors;
 mod guard;
+pub mod markdown;
+mod pages;
 pub mod shelf;
 pub mod upstream;
 mod web;
+pub mod words;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
@@ -22,8 +27,8 @@ use axum::routing::get;
 use tower_http::compression::CompressionLayer;
 
 /// 画面の応答に付ける Content-Security-Policy。style と画像は、glossary-view 自身が配る file だけを許す。
-/// 今の代わりの画面は script を持たず、どこにも聞かないので、script と通信は許さない。
-pub const CSP: &str = "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+/// 頁は script を持たず、どこにも聞かないので、script と通信は許さない。form は、探す欄（同じ源の `GET /`）だけ。
+pub const CSP: &str = "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 /// 1 つの問い合わせにかけてよい長さ。過ぎれば 503 `Unavailable` で返す。
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -31,17 +36,30 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 /// 本文の上限（axum の既定と同じ 2 MiB）。超えれば 413 `PayloadTooLarge` で返す。
 pub const BODY_LIMIT: usize = 2 * 1024 * 1024;
 
-/// アクセス制御の層の設定（既定は、それぞれの定数。試験は短くする）。
+/// Router の設定。
 #[derive(Clone, Debug)]
 pub struct Config {
-    /// 1 つの問い合わせにかけてよい長さ（既定は [`REQUEST_TIMEOUT`]）。
+    /// 1 つの問い合わせにかけてよい長さ（既定は [`REQUEST_TIMEOUT`]。試験は短くする）。
     pub timeout: Duration,
+    /// glossary-server の API の聞く先（`http://<host>:<port>`。既定は [`config::DEFAULT_UPSTREAM_URL`]）。
+    pub upstream: String,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
             timeout: REQUEST_TIMEOUT,
+            upstream: config::DEFAULT_UPSTREAM_URL.to_owned(),
+        }
+    }
+}
+
+impl Config {
+    /// 読んだ設定から作る。
+    pub fn from_settings(settings: &config::Settings) -> Self {
+        Self {
+            upstream: settings.upstream.url(),
+            ..Self::default()
         }
     }
 }
@@ -53,7 +71,13 @@ pub fn app() -> Router {
 
 /// 動かす Router（設定を渡す）。
 pub fn app_with(config: Config) -> Router {
-    let mut router = Router::new().route("/healthz", get(healthz));
+    let shelf = Arc::new(shelf::Shelf::new(upstream::Upstream::new(&config.upstream)));
+    let mut router = Router::new()
+        .route("/healthz", get(healthz))
+        .route("/", get(pages::index))
+        .route("/glossary/{fqn}", get(pages::term))
+        .fallback(pages::not_found)
+        .with_state(shelf);
     for (n, asset) in web::ASSETS.iter().enumerate() {
         router = router.route(
             asset.path,

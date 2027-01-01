@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use axum::body::{Body, Bytes};
 use axum::http::{Request, StatusCode, header};
-use common::{Stalled, app, app_with, get, refused, send, with_host};
+use common::{Stalled, app, app_timing, get, refused, send, with_host};
 use serde_json::Value;
 
 #[tokio::test]
@@ -127,7 +127,7 @@ async fn head_は_get_と同じ状態と_header_で_本文なし() {
     // 有ることだけを見て、同じ長さは時刻の無いパスで見る。
     for (path, content_type, timed) in [
         ("/healthz", "application/json", true),
-        ("/", "text/html; charset=utf-8", false),
+        ("/app.css", "text/css; charset=utf-8", false),
     ] {
         let (status, headers, body) = send(&app, with_host("HEAD", path, "127.0.0.1:8826")).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
@@ -237,7 +237,7 @@ async fn 時間切れを過ぎた問い合わせは_unavailable_の形で返す(
         ),
         (Duration::from_secs(1), "1 秒", "errors.tooSlow.seconds", 1),
     ] {
-        let app = app_with(glossary_view::Config { timeout });
+        let app = app_timing(timeout);
         let started = Instant::now();
         let (status, headers, body) =
             send(&app, get_with(Stalled::body(Duration::from_secs(3)))).await;
@@ -261,7 +261,12 @@ async fn 時間切れを過ぎた問い合わせは_unavailable_の形で返す(
 #[tokio::test]
 async fn どの答えにも_nosniff_と_no_referrer_を付け_画面には_csp_を付ける() {
     let app = app();
-    for (path, html) in [("/", true), ("/healthz", false), ("/no/such", false)] {
+    for (path, html) in [
+        ("/", true),
+        ("/no/such", true),
+        ("/healthz", false),
+        ("/app.css", false),
+    ] {
         let (_, headers, _) = send(&app, get(path)).await;
         assert_eq!(
             headers.get(header::X_CONTENT_TYPE_OPTIONS).unwrap(),
@@ -277,11 +282,11 @@ async fn どの答えにも_nosniff_と_no_referrer_を付け_画面には_csp_�
             .get(header::CONTENT_SECURITY_POLICY)
             .map(|v| v.to_str().unwrap());
         if html {
-            // 今の代わりの画面は script を持たないので、script と通信を許す字が無い。
+            // 頁は script を持たないので、script と通信を許す字が無い。form は、探す欄（同じ源）だけ。
             assert_eq!(
                 csp,
                 Some(
-                    "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+                    "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
                 ),
                 "{path}"
             );

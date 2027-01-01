@@ -54,7 +54,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         listener.local_addr()?,
         settings.upstream.url(),
     );
-    let app = glossary_view::app();
+    let app = glossary_view::app_with(glossary_view::Config::from_settings(&settings));
     axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             let name = tokio::select! {

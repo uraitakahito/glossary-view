@@ -211,3 +211,43 @@ async fn 同じ時の問い合わせは_1_度だけ読む() {
     assert!(a.is_ok() && b.is_ok() && c.is_ok());
     assert_eq!(fake.asked(), 3);
 }
+
+#[tokio::test]
+async fn 同じ時の問い合わせは_読めない時も_1_度だけ読み_同じ訳を使う() {
+    let fake = sample().await;
+    let shelf = std::sync::Arc::new(Shelf::with_keep(
+        Upstream::new(&fake.api),
+        Duration::from_millis(1),
+    ));
+    assert!(shelf.read().await.unwrap().stale.is_none());
+    let asked = fake.asked();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    // 控えが古くなった後に、呼ぶ先が遅れて誤りを返す: 3 つのうち 1 つだけが読み直し、全てが前の控えと同じ訳を受ける。
+    fake.behave(Behavior {
+        status: Some(500),
+        delay: Some(Duration::from_millis(50)),
+        ..Behavior::default()
+    });
+    let (a, b, c) = tokio::join!(shelf.read(), shelf.read(), shelf.read());
+    for reading in [a, b, c] {
+        let reading = reading.unwrap();
+        assert_eq!(reading.stale, Some(Trouble::Returned(500)));
+        assert_eq!(reading.catalog.terms().len(), 3);
+    }
+    assert_eq!(fake.asked(), asked + 1);
+    // その後に来た問い合わせは、また読み直す。
+    assert_eq!(
+        shelf.read().await.unwrap().stale,
+        Some(Trouble::Returned(500))
+    );
+    assert_eq!(fake.asked(), asked + 2);
+
+    // 前の控えが無い時も同じ（訳だけを、全てが受ける）。
+    let empty = std::sync::Arc::new(Shelf::new(Upstream::new(&fake.api)));
+    let asked = fake.asked();
+    let (a, b, c) = tokio::join!(empty.read(), empty.read(), empty.read());
+    for reading in [a, b, c] {
+        assert_eq!(reading.unwrap_err(), Trouble::Returned(500));
+    }
+    assert_eq!(fake.asked(), asked + 1);
+}

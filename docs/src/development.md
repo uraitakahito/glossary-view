@@ -1,6 +1,6 @@
 # 開発
 
-今は読みの段で、在るのは server（アクセス制御・`/healthz`・代わりの画面・glossary-server の読みと控え）と、glossary-server の定義から作った呼ぶ側の crate と、芯（製品の名と版・用語集と用語の控えの型・用語の結びを拾う計算）。一覧と用語の頁・WebAssembly（wasm）にする絵・ブラウザの試験は、これから足す（足した段で、道具と手順をこの頁に書く）。
+今は頁と一覧の段で、在るのは server（アクセス制御・`/healthz`・glossary-server の読みと控え・一覧と用語の頁）と、glossary-server の定義から作った呼ぶ側の crate と、芯（製品の名と版・用語集と用語の控えの型・用語の結びを拾う計算）。WebAssembly（wasm）にする絵・ブラウザの試験は、これから足す（足した段で、道具と手順をこの頁に書く）。
 
 ## 道具
 
@@ -45,8 +45,8 @@ shellcheck ci/*.sh               # ci/ の script の書き方
 
 | 所 | 中身 |
 |---|---|
-| `crates/server/` | server（package `glossary-view`・binary `glossary-view-server`）。`src/main.rs` 起こす所（設定を読む・待ち受ける・起きた時の記録の行・止める合図）・`src/config.rs` 設定（待ち受ける所と、聞く先）・`src/guard.rs` アクセス制御（時間切れ・本文の上限も）・`src/errors.rs` 断る答えの形と字・`src/lib.rs` パス（`/healthz` と、層の重ね方）と CSP・時間切れ・本文の上限の値・`src/web.rs` 代わりの画面を配るパス（`/`・`/app.css`・`/favicon.svg`）・`src/upstream.rs` 呼ぶ先を呼ぶ決まり（`Host` の付け替え・待つ長さ・聞けなかった訳）・`src/upstream/glossary_server.rs` 読む操作と、答えを芯の型に写す所・`src/shelf.rs` 読んだ用語集と用語の控え（使う長さ・読み直せない時）・`tests/` server の試験（アクセス制御・`/healthz`・画面の file・読みと控え。`tests/common/glossary_server.rs` は偽の glossary-server） |
-| `crates/server/web-src/` | 代わりの画面の file（入口の `index.html`・style の `app.css`・tab の印の `favicon.svg`）。server が binary に埋め込む。inline の script・`<style>`・`style` 属性は書かない（CSP が断る） |
+| `crates/server/` | server（package `glossary-view`・binary `glossary-view-server`）。`src/main.rs` 起こす所（設定を読む・待ち受ける・起きた時の記録の行・止める合図）・`src/config.rs` 設定（待ち受ける所と、聞く先）・`src/guard.rs` アクセス制御（時間切れ・本文の上限も）・`src/errors.rs` 断る答えの形と字・`src/lib.rs` パス（`/healthz`・頁の道と、層の重ね方）と CSP・時間切れ・本文の上限の値・`src/pages.rs` 頁（一覧・探した結果・用語 1 つ・無い頁・読めない時）を組む所・`src/words.rs` 頁の字（日本語と英語）と言語の選び方・`src/markdown.rs` 説明（Markdown）を HTML にする所（生の HTML・link の行き先・画像の扱い）・`src/web.rs` 頁が指す file を配るパス（`/app.css`・`/favicon.svg`）・`src/upstream.rs` 呼ぶ先を呼ぶ決まり（`Host` の付け替え・待つ長さ・聞けなかった訳）・`src/upstream/glossary_server.rs` 読む操作と、答えを芯の型に写す所・`src/shelf.rs` 読んだ用語集と用語の控え（使う長さ・読み直せない時）・`tests/` server の試験（アクセス制御・`/healthz`・頁が指す file・読みと控え・頁。`tests/common/glossary_server.rs` は偽の glossary-server） |
+| `crates/server/web-src/` | 頁が指す file（style の `app.css`・tab の印の `favicon.svg`）。server が binary に埋め込む。頁の HTML は `src/pages.rs` が組む。inline の script・`<style>`・`style` 属性は書かない（CSP が断る） |
 | `crates/core/` | 芯（package `glossary-view-core`）。製品の名（`NAME`）と版（`VERSION`）・用語集と用語の控えの型と、用語どうしの結び（`src/catalog.rs`）・用語の説明の link から、指す用語の名を拾う計算（`src/links.rs`）。HTTP・時計・file には触れない物だけを置く。server が使う（これから足す絵も使う） |
 | `crates/glossary-server-client/` | glossary-server を呼ぶ側の crate（package `glossary_server_client`）。`model/` の定義から `ci/gen.sh` が作った物で、**手で直さない**。server が使う |
 | `model/` | 呼ぶ先の定義（Smithy）。`glossary-server/` は、glossary-server の release の tag の `model/model/` から取った物（`ci/gen.sh` が digest で固める）、`smithy-build.json` は呼ぶ側の crate だけを作る設定、`smithy-lock.json` は生成器とその依存の jar の一覧（`ci/gen.sh --lock` が書く）。`build/` は `ci/gen.sh` が作る時の作業の folder（git には入れない） |
@@ -70,7 +70,7 @@ shellcheck ci/*.sh               # ci/ の script の書き方
 | `docs-only.sh`・`test-docs-only.sh` | PR が文書（`README.md` と `docs/` の下）だけを変えたかの判じと、その試験 |
 | `pull-image.sh`・`test-pull-image.sh` | `Containerfile` の元の image と、release で置いた image を、digest で取る（取り損ねたら、取りだけをやり直す。元の image は、ECR Public が断ったら予備から取る）と、その試験 |
 | `check-image.sh`・`check-licenses.sh`・`scan-binary.sh`・`image-contents.txt`・`strings-deny.txt`・`strings-allow.txt` | 出す image に入ってよい物だけが入っているか（中身の一覧・設定・許しの文の一覧・秘密の走査） |
-| `smoke-image.sh` | image が空の image の中で起き、`/healthz` に答え、代わりの画面を配り、断るべき物を断り、止める合図で 0 で終わり、起こし直せるか（手元で流す時は、ほかの試しと口が重ならないよう、空いている口を `SMOKE_PORT` で渡す。既定は `33826`） |
+| `smoke-image.sh` | image が空の image の中で起き、`/healthz` に答え、頁（聞く先が無いので、読めない時の頁）と頁が指す file を配り、断るべき物を断り、止める合図で 0 で終わり、起こし直せるか（手元で流す時は、ほかの試しと口が重ならないよう、空いている口を `SMOKE_PORT` で渡す。既定は `33826`） |
 | `check-release-version.sh`・`test-check-release-version.sh` | tag の版が、`Cargo.toml` の版と `CHANGELOG.md` の節（`## <版>`）と合うか（release の workflow が使う）と、その試験 |
 | `is-newest-release.sh`・`test-is-newest-release.sh` | その tag が、rc でない版のうちいちばん新しいか（`latest` を付けるかの判じ）と、その試験 |
 | `check-image-absent.sh`・`test-check-image-absent.sh` | その版の image がまだ registry に無いか（同じ版を 2 度置かない）と、その試験 |

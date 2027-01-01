@@ -16,13 +16,28 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
 
-/// 既定の設定の Router。
+/// 試験の Router の聞く先。誰も待ち受けない口（動いている glossary-server には当てない。頁は「つながらない」の 503 になる）。
+pub const NO_UPSTREAM: &str = "http://127.0.0.1:1";
+
+/// 既定の長さの Router（聞く先は [`NO_UPSTREAM`]）。
 pub fn app() -> Router {
-    glossary_view::app()
+    app_timing(glossary_view::REQUEST_TIMEOUT)
 }
 
-pub fn app_with(config: glossary_view::Config) -> Router {
-    glossary_view::app_with(config)
+/// 時間切れの長さを渡す。
+pub fn app_timing(timeout: Duration) -> Router {
+    glossary_view::app_with(glossary_view::Config {
+        timeout,
+        upstream: NO_UPSTREAM.to_owned(),
+    })
+}
+
+/// 聞く先を渡す（偽の glossary-server）。
+pub fn app_reading(upstream: &str) -> Router {
+    glossary_view::app_with(glossary_view::Config {
+        upstream: upstream.to_owned(),
+        ..glossary_view::Config::default()
+    })
 }
 
 pub async fn send(router: &Router, request: Request) -> (StatusCode, HeaderMap, String) {

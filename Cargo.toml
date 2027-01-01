@@ -1,7 +1,7 @@
 # 用語集（glossary）の画面と、それを配るサーバー（glossary-view-server）。正本を持つ glossary-server を読むだけにする。
 # server は crates/server、server と画面の両方が使う物（名と版・用語集と用語の控えの型・用語の結びを拾う計算）は crates/core。
 # glossary-server を呼ぶ client は crates/glossary-server-client（glossary-server の定義から ci/gen.sh が作る。手で直さない）。
-# 画面はまだ代わりの物（作っている途中と書いた 1 枚）。
+# 画面は、server が HTML に組む一覧と用語の頁（絵は、これから足す）。
 [workspace]
 members = ["crates/server", "crates/core", "crates/glossary-server-client"]
 # 既定の cargo の命令（clippy・test）が見るのは、手で書いた crate だけ。生成した crate は手で直さないので外に置き、
