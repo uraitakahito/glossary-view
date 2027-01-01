@@ -162,6 +162,38 @@ async fn 控えが無ければ_503_で訳だけを返す() {
 }
 
 #[tokio::test]
+async fn 答えない呼ぶ先でも_守りの層の時間切れより前に_前の中身と訳を返す() {
+    let fake = sample().await;
+    let app = app_reading(&fake.api);
+    let first = read(&app).await;
+    assert_eq!((first.steps.len(), first.stale.clone()), (4, None));
+    // ここから時計を止める（初めの読みは、本物の時計で読ませる。止めた時計は、通信を待つ間に先へ進むため）。
+    tokio::time::pause();
+    // 控えの長さ（10 秒）が過ぎた後、呼ぶ先が答えなくなる。用語集と用語の読み直しが待つ長さ（4 秒）を使い切るので、
+    // 履歴と提案の読みには残りが無い。それでも、層の時間切れ（5 秒）の 503 でなく、前に読めた中身と訳を返す。
+    tokio::time::advance(Duration::from_secs(11)).await;
+    fake.behave(Behavior {
+        delay: Some(Duration::from_secs(60)),
+        ..Behavior::default()
+    });
+    let asked = tokio::time::Instant::now();
+    let sheet = read(&app).await;
+    assert!(
+        asked.elapsed() < Duration::from_millis(4500),
+        "{:?}",
+        asked.elapsed()
+    );
+    assert_eq!(
+        sheet.stale,
+        Some(Refusal {
+            trouble: "slow".to_owned(),
+            status: None,
+        })
+    );
+    assert_eq!((sheet.steps, sheet.pending), (first.steps, first.pending));
+}
+
+#[tokio::test]
 async fn 履歴を読めない時は_今の版だけを出し_訳を添える() {
     let fake = sample().await;
     let app = app_reading(&fake.api);
