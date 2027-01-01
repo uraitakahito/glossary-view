@@ -4,6 +4,10 @@
 
 ## 未公開
 
+## 0.1.0
+
+初めの版。用語集の一覧と、用語 1 つの頁。読む先の要る版は glossary-server 0.2.0。
+
 - 骨を置く（GLOSSARY-3）。画面を配る server（`/healthz`・アクセス制御）と、CI・image・docs。
   - 動かし方: image `ghcr.io/uraitakahito/glossary-view`・container の名 `glossary-view`・口 `127.0.0.1:8826`。設定は `GLOSSARY_VIEW_LISTEN` と、下の `GLOSSARY_VIEW_UPSTREAM_URL`。
 - glossary-server を読む（GLOSSARY-3）。読む先の要る版は glossary-server 0.2.0（定義を取った版）。

@@ -9,5 +9,5 @@ glossary-view は、用語集（glossary）の画面。正本を持つ [glossary
 - これから足す物: 一覧（`/`）・用語 1 つの頁（`/glossary/<項>`）。この 2 つは、サーバーが HTML を組んで返す。
 - これから足す絵は、描く所を WebGL2、字と押す物を HTML にする。
 - データは持たない（読んだ用語集と用語を、memory に控えるだけ。disk には書かない）。鍵も token も持たない。
-- 版は `0.1.0` で、tag はまだ打っていない（release はまだ出していない）。
+- 初めの版は `0.1.0`（一覧と用語 1 つの頁）。版ごとの変わりは [CHANGELOG.md](https://github.com/uraitakahito/glossary-view/blob/main/CHANGELOG.md)。
 - license は MIT。
