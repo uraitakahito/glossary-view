@@ -1,6 +1,6 @@
 # 画面が読む API
 
-今は骨の段で、在る道は `/healthz` と、代わりの画面の file だけ。glossary-server を読む所と、一覧・用語の頁は、次の段から足す。
+今は読みの段で、在る道は `/healthz` と、代わりの画面の file だけ。server は glossary-server を読めるが（[開発](development.md) の「呼ぶ先の定義」）、読んだ物を出す道（一覧・用語の頁）は、次の段で足す。
 
 どの道も `GET`（と `HEAD`）だけで、アクセス制御の層（下の節）を通る。
 

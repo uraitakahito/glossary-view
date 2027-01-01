@@ -1,41 +1,95 @@
-//! 設定（環境変数）。起きる時に 1 度読む。
+//! 設定（環境変数）。起きる時に 1 度読み、形が違えば起きない。
 //!
 //! | 名 | 中身 | 既定 |
 //! |---|---|---|
 //! | `GLOSSARY_VIEW_LISTEN` | 待ち受ける所 | `127.0.0.1:8826` |
+//! | `GLOSSARY_VIEW_UPSTREAM_URL` | glossary-server の API の聞く先。`http://<host>:<port>` の形 | `http://127.0.0.1:8815` |
 //!
 //! ここに無い名は読まない。空の値は、無いのと同じ。
+//! 聞く先は、server だけが読む先（画面は読まず、CSP にも書かない）。container の中からは、`http://glossary-server.box:8080` のように
+//! 名で指す（glossary-server は `Host` が 127.0.0.1・localhost の要求だけを受けるので、server が `Host` を付け替えて送る）。
 
 /// 待ち受ける所の既定。host の中からだけ届く所。
 pub const DEFAULT_LISTEN: &str = "127.0.0.1:8826";
+
+/// glossary-server の API の聞く先の既定。
+pub const DEFAULT_UPSTREAM_URL: &str = "http://127.0.0.1:8815";
 
 /// 読んだ設定。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     /// 待ち受ける所（`GLOSSARY_VIEW_LISTEN`）。
     pub listen: String,
+    /// glossary-server の API の聞く先（`GLOSSARY_VIEW_UPSTREAM_URL`）。
+    pub upstream: Upstream,
+}
+
+/// 呼ぶ先の API の聞く先。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Upstream {
+    /// つなぐ先（`<host>:<port>`）。
+    pub authority: String,
+}
+
+impl Upstream {
+    /// 聞く先の URL（記録に書く字）。
+    pub fn url(&self) -> String {
+        format!("http://{}", self.authority)
+    }
 }
 
 impl Settings {
-    /// 環境変数から読む。
-    pub fn from_env() -> Self {
+    /// 環境変数から読む。形が違えば、その訳。
+    pub fn from_env() -> Result<Self, String> {
         Self::read(|name| std::env::var(name).ok())
     }
 
     /// 名から値を引く関数で読む（試験は環境変数を使わずに呼ぶ）。空の値は、無いのと同じ。
-    pub fn read(get: impl Fn(&str) -> Option<String>) -> Self {
+    pub fn read(get: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
         let get = |name: &str| get(name).filter(|v| !v.is_empty());
-        Self {
+        let upstream = |name: &str, default: &str| {
+            let url = get(name).unwrap_or_else(|| default.to_owned());
+            let authority = parse_upstream(&url).ok_or_else(|| {
+                format!(
+                    "{name} は http://<host>:<port> の形で、host は英数字と . - だけ、port は 1〜65535（{url}）"
+                )
+            })?;
+            Ok::<_, String>(Upstream { authority })
+        };
+        Ok(Self {
             listen: get("GLOSSARY_VIEW_LISTEN").unwrap_or_else(|| DEFAULT_LISTEN.to_owned()),
-        }
+            upstream: upstream("GLOSSARY_VIEW_UPSTREAM_URL", DEFAULT_UPSTREAM_URL)?,
+        })
     }
+}
+
+/// 聞く先 `http://<host>:<port>` から、つなぐ先（`<host>:<port>`）を取り出す。後ろの `/` 1 つは受ける。
+/// パス・`?`・`#`・利用者の名（`user@`）・`https://` は受けない。
+fn parse_upstream(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("http://")?;
+    let authority = rest.strip_suffix('/').unwrap_or(rest);
+    host_port(authority).then(|| authority.to_owned())
+}
+
+/// `<host>:<port>` の形か（host は英数字と `.`・`-`、port は 1〜65535）。
+fn host_port(authority: &str) -> bool {
+    let Some((host, port)) = authority.rsplit_once(':') else {
+        return false;
+    };
+    let host_ok = !host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'));
+    let port_ok =
+        port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok_and(|p| p > 0);
+    host_ok && port_ok
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn read(pairs: &[(&str, &str)]) -> Settings {
+    fn read(pairs: &[(&str, &str)]) -> Result<Settings, String> {
         Settings::read(|name| {
             pairs
                 .iter()
@@ -46,14 +100,67 @@ mod tests {
 
     #[test]
     fn 何も書かなければ既定() {
-        assert_eq!(read(&[]).listen, "127.0.0.1:8826");
+        let settings = read(&[]).unwrap();
+        assert_eq!(settings.listen, "127.0.0.1:8826");
+        assert_eq!(settings.upstream.authority, "127.0.0.1:8815");
+        assert_eq!(settings.upstream.url(), "http://127.0.0.1:8815");
         assert_eq!(DEFAULT_LISTEN, "127.0.0.1:8826");
+        assert_eq!(DEFAULT_UPSTREAM_URL, "http://127.0.0.1:8815");
     }
 
     #[test]
     fn 書いた値を使い_空の値は無いのと同じ() {
-        let settings = read(&[("GLOSSARY_VIEW_LISTEN", "127.0.0.1:33826")]);
+        let settings = read(&[
+            ("GLOSSARY_VIEW_LISTEN", "127.0.0.1:33826"),
+            (
+                "GLOSSARY_VIEW_UPSTREAM_URL",
+                "http://glossary-server.box:8080",
+            ),
+        ])
+        .unwrap();
         assert_eq!(settings.listen, "127.0.0.1:33826");
-        assert_eq!(read(&[("GLOSSARY_VIEW_LISTEN", "")]), read(&[]));
+        assert_eq!(settings.upstream.authority, "glossary-server.box:8080");
+        let empty = read(&[
+            ("GLOSSARY_VIEW_LISTEN", ""),
+            ("GLOSSARY_VIEW_UPSTREAM_URL", ""),
+        ])
+        .unwrap();
+        assert_eq!(empty, read(&[]).unwrap());
+    }
+
+    #[test]
+    fn 聞く先の後ろの_slash_は_1_つだけ受ける() {
+        let settings = read(&[("GLOSSARY_VIEW_UPSTREAM_URL", "http://127.0.0.1:8815/")]).unwrap();
+        assert_eq!(settings.upstream.authority, "127.0.0.1:8815");
+    }
+
+    #[test]
+    fn 聞く先の形が違えば_名と字を添えて断る() {
+        let name = "GLOSSARY_VIEW_UPSTREAM_URL";
+        for url in [
+            "127.0.0.1:8815",
+            "https://127.0.0.1:8815",
+            "http://127.0.0.1",
+            "http://127.0.0.1:",
+            "http://:8815",
+            "http://127.0.0.1:0",
+            "http://127.0.0.1:65536",
+            "http://127.0.0.1:+80",
+            "http://127.0.0.1:8815//",
+            "http://127.0.0.1:8815/api",
+            "http://127.0.0.1:8815?x=1",
+            "http://127.0.0.1:8815#x",
+            "http://user@127.0.0.1:8815",
+            "http://[::1]:8815",
+            "http://a b:8815",
+        ] {
+            assert_eq!(
+                read(&[(name, url)]).unwrap_err(),
+                format!(
+                    "{name} は http://<host>:<port> の形で、host は英数字と . - だけ、port は 1〜65535（{url}）"
+                ),
+                "{url}"
+            );
+        }
     }
 }
