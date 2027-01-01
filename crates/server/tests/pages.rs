@@ -69,8 +69,9 @@ fn page(headers: &HeaderMap, html: &str, lang: &str) {
         html.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\">"),
         "{html}"
     );
-    // 上の帯に、絵の見方（星図）への link。
+    // 上の帯に、絵の見方（星図・地図）への link。
     assert!(html.contains("<a href=\"/stars\">"), "{html}");
+    assert!(html.contains("<a href=\"/map\">"), "{html}");
     assert!(!html.contains("<script"), "{html}");
     assert!(!html.contains("<style"), "{html}");
     assert!(!html.contains("style="), "{html}");
@@ -189,7 +190,7 @@ async fn 用語の頁は_欄と説明と結びを出す() {
     assert!(html.contains("<code>first.alpha</code>"), "{html}");
     // 星図で、この用語を選んで開く link。
     assert!(
-        html.contains("<a class=\"on-stars\" href=\"/stars#first.alpha\">星図で見る</a>"),
+        html.contains("<a class=\"on-stars\" href=\"/stars#first.alpha\">星図で見る</a> <a class=\"on-map\" href=\"/map#first.alpha\">地図で見る</a>"),
         "{html}"
     );
     assert!(html.contains("<dt>状態</dt><dd>Approved</dd>"), "{html}");
@@ -295,6 +296,7 @@ async fn 言語は_accept_language_で選ぶ() {
     assert!(html.contains("<dt>Status</dt>"), "{html}");
     assert!(html.contains("Terms that refer to this term"), "{html}");
     assert!(html.contains("Show on the star map"), "{html}");
+    assert!(html.contains("Show on the map"), "{html}");
     let (status, headers, html) = send(&app, ask("/glossary/first.missing", Some("en"))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     page(&headers, &html, "en");

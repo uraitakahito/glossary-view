@@ -2,6 +2,7 @@
 //! ブラウザには触れない（native で試験する）。
 use glossary_view_core::sheet::{Sheet, SheetTerm};
 
+use crate::map::{Layout, TITLE};
 use crate::paint::HUES;
 use crate::stars::Chart;
 use crate::words::{Lang, t, t_with};
@@ -134,16 +135,83 @@ pub fn detail(sheet: &Sheet, chart: &Chart, picked: usize) -> Option<Detail> {
     })
 }
 
-/// 星の横に出す名 1 つ。
+/// 絵の上に出す名の種類。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LabelKind {
+    /// 星の名（星の下に、真ん中をそろえて置く）。
+    Star,
+    /// 区画の名（区画の真ん中に置く）。
+    Plot,
+    /// 島の名（用語集の名。島の頭の帯に、左をそろえて置く）。
+    Isle,
+}
+
+impl LabelKind {
+    /// class の字（見た目は style の file）。
+    pub fn class(self) -> &'static str {
+        match self {
+            Self::Star => "label",
+            Self::Plot => "label plot",
+            Self::Isle => "label isle",
+        }
+    }
+}
+
+/// 絵の上に出す名 1 つ。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Label {
     pub name: String,
-    /// 星の真ん中（canvas の CSS の px）と、名を離す幅（星の光の大きさ）。
+    pub kind: LabelKind,
+    /// 置く所（canvas の CSS の px）と、下へ離す幅（星なら、光の大きさ）。
     pub x: f32,
     pub y: f32,
     pub gap: f32,
-    /// 選んだ星の名。
+    /// 名の幅の上限（px。区画と島の名は、四角からはみ出さないように切る）。
+    pub width: Option<f32>,
+    /// 選んだ用語の名。
     pub picked: bool,
+}
+
+/// 名を出す区画の、幅と高さの下の限り（px）。これより小さい区画の名は、選んだ時と pointer を載せた時だけ出す。
+const ROOM: (f32, f32) = (44.0, 20.0);
+
+/// 地図の上に出す名: 島の名（用語集の表示名）と、名の入る広さの区画の名。
+/// 選んだ区画と、pointer の下の区画（`hover`）の名は、狭くても出す（幅は切らない）。
+pub fn map_labels(
+    sheet: &Sheet,
+    layout: &Layout,
+    picked: Option<usize>,
+    hover: Option<usize>,
+) -> Vec<Label> {
+    let isles = layout.islands.iter().filter_map(|island| {
+        Some(Label {
+            name: sheet.glossaries.get(island.glossary)?.display_name.clone(),
+            kind: LabelKind::Isle,
+            x: island.rect.x + 8.0,
+            y: island.rect.y + (TITLE - 18.0) / 2.0,
+            gap: 0.0,
+            width: Some((island.rect.w - 16.0).max(0.0)),
+            picked: false,
+        })
+    });
+    let plots = layout.plots.iter().filter_map(|plot| {
+        let marked = picked == Some(plot.term) || hover == Some(plot.term);
+        let roomy = plot.rect.w >= ROOM.0 && plot.rect.h >= ROOM.1;
+        if !marked && !roomy {
+            return None;
+        }
+        let (x, y) = plot.rect.center();
+        Some(Label {
+            name: sheet.terms.get(plot.term)?.display_name.clone(),
+            kind: LabelKind::Plot,
+            x,
+            y: y - 9.0,
+            gap: 0.0,
+            width: roomy.then_some((plot.rect.w - 6.0).max(0.0)),
+            picked: picked == Some(plot.term),
+        })
+    });
+    isles.chain(plots).collect()
 }
 
 /// 名を出す星の数の上限（選んでいない時）。
@@ -183,6 +251,8 @@ pub fn labels(
             let (x, y) = chart.place(n, width, height);
             Some(Label {
                 name: sheet.terms.get(n)?.display_name.clone(),
+                kind: LabelKind::Star,
+                width: None,
                 x,
                 y,
                 gap: chart.glow(n) * 0.4,
@@ -235,6 +305,41 @@ mod tests {
     #[test]
     fn 用語集が無ければ_節も無い() {
         assert!(groups(&Sheet::default(), None, Lang::En).is_empty());
+    }
+
+    #[test]
+    fn 地図の名は_島の名と_名の入る区画の名() {
+        let sheet = sheet();
+        let layout = Layout::of(&sheet, 900.0, 600.0);
+        let labels = map_labels(&sheet, &layout, Some(1), None);
+        let names: Vec<(&str, LabelKind, bool)> = labels
+            .iter()
+            .map(|l| (l.name.as_str(), l.kind, l.picked))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("見本", LabelKind::Isle, false),
+                ("見本の甲", LabelKind::Plot, false),
+                ("見本の乙", LabelKind::Plot, true),
+                ("見本の丙", LabelKind::Plot, false),
+            ]
+        );
+        // 島の名は島の頭の帯の内、区画の名は区画の内（幅は、四角より狭い）。
+        let island = layout.islands[0].rect;
+        assert!(labels[0].x > island.x && labels[0].y > island.y && labels[0].y < island.y + TITLE);
+        let plot = layout.plots[0].rect;
+        assert!(plot.holds(labels[1].x, labels[1].y));
+        assert!(labels[1].width.unwrap() < plot.w);
+        // 狭い canvas では、区画の名は出さない。選んだ区画と、pointer の下の区画の名だけは出す（幅は切らない）。
+        let small = Layout::of(&sheet, 90.0, 80.0);
+        assert_eq!(map_labels(&sheet, &small, None, None).len(), 1);
+        let marked = map_labels(&sheet, &small, Some(0), Some(2));
+        assert_eq!(marked.len(), 3);
+        assert_eq!(
+            (marked[1].width, marked[1].picked, marked[2].picked),
+            (None, true, false)
+        );
     }
 
     #[test]

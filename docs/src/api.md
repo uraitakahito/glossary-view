@@ -1,6 +1,6 @@
 # 画面が読む API
 
-今は星図の段で、在る道は `/healthz`・一覧（`/`）・用語 1 つの頁（`/glossary/<項>`）・絵の画面の入口（`/stars`）・絵の画面が読む `/api/catalog`・頁と絵の画面が指す file・絵の画面と一緒に配る物の許しの文（`/licenses/<名>`）。頁は、server が glossary-server を読んで（[開発](development.md) の「呼ぶ先の定義」）、HTML を組んで返す。絵の画面は、ブラウザの中の WebAssembly が `/api/catalog` を読んで描く。
+今は地図の段で、在る道は `/healthz`・一覧（`/`）・用語 1 つの頁（`/glossary/<項>`）・絵の画面の入口（`/stars`・`/map`）・絵の画面が読む `/api/catalog`・頁と絵の画面が指す file・絵の画面と一緒に配る物の許しの文（`/licenses/<名>`）。頁は、server が glossary-server を読んで（[開発](development.md) の「呼ぶ先の定義」）、HTML を組んで返す。絵の画面は、ブラウザの中の WebAssembly が `/api/catalog` を読んで描く。
 
 どの道も `GET`（と `HEAD`）だけで、アクセス制御の層（下の節）を通る。
 
@@ -9,14 +9,14 @@
 | `GET /healthz` | glossary-view 自身が生きているか（版・今の時刻・埋め込んだ絵の画面の種類）。glossary-server には聞かない |
 | `GET /` | 一覧の頁（HTML。[画面](screen.md)）。`?q=<字>` が在れば、探した結果 |
 | `GET /glossary/<項>` | 用語 1 つの頁（HTML）。`<項>` は `<用語集の名>.<用語の名>` |
-| `GET /stars` | 絵の画面の入口（HTML。星図） |
+| `GET /stars`・`GET /map` | 絵の画面の入口（HTML。星図・地図。同じ HTML で、見方は画面が path から決める） |
 | `GET /api/catalog` | 絵の画面が読む JSON（用語集・用語・結び） |
 | `GET /app.css` | 頁と絵の画面の style |
 | `GET /favicon.svg` | tab の印 |
 | `GET /boot.js`・`/screen.js`・`/screen_bg.wasm` | 絵の画面を起こす script と、WebAssembly |
 | `GET /licenses/<名>` | 絵の画面と一緒に配る物の許しの文 |
 
-- ここに無い道は 404 の頁（HTML。`/index.html`・`/healthz/`・`/stars/` も）。アクセス制御は、無い道の前でも効く。
+- ここに無い道は 404 の頁（HTML。`/index.html`・`/healthz/`・`/stars/`・`/flow` も）。アクセス制御は、無い道の前でも効く。
 - `HEAD` は、`GET` と同じ状態と header で、本文だけが無い。
 - `Accept-Encoding: gzip` の付いた問いには、道の答え（`/healthz` と `/api/catalog` の JSON・頁・配る file）を gzip で返す。アクセス制御の層が断る答えは縮めない。
 - どの答えにも（断る答えにも）、`X-Content-Type-Options: nosniff` と `Referrer-Policy: no-referrer` を付ける。
@@ -54,7 +54,7 @@ server が、控え（glossary-server から読んだ全ての用語集と用語
   default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
   ```
 
-- 絵の画面の入口（`/stars`）の答えだけは、同じ源の script と通信を足した CSP を付ける。`'wasm-unsafe-eval'` は、絵の画面の WebAssembly を組んで動かすことだけを許す（JavaScript の `eval` と、inline の script・`<style>`・`style` 属性は許さない）。
+- 絵の画面の入口（`/stars`・`/map`）の答えだけは、同じ源の script と通信を足した CSP を付ける。`'wasm-unsafe-eval'` は、絵の画面の WebAssembly を組んで動かすことだけを許す（JavaScript の `eval` と、inline の script・`<style>`・`style` 属性は許さない）。
 
   ```text
   default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
@@ -67,7 +67,7 @@ server が、控え（glossary-server から読んだ全ての用語集と用語
 ```json
 {
   "glossaries": [{"name": "example", "displayName": "見本"}],
-  "terms": [{"fqn": "example.sample-term", "glossary": 0, "displayName": "見本の用語", "excerpt": "説明の初めの段落の字。"}],
+  "terms": [{"fqn": "example.sample-term", "glossary": 0, "displayName": "見本の用語", "excerpt": "説明の初めの段落の字。", "length": 120, "updatedAt": 1798243200000}],
   "links": [[0, 0]],
   "stale": null
 }
@@ -75,6 +75,7 @@ server が、控え（glossary-server から読んだ全ての用語集と用語
 
 - `glossaries` は名の順、`terms` は `fqn`（`<用語集の名>.<用語の名>`）の順。`terms[].glossary` は、`glossaries` の中の番号（0 から）。
 - `terms[].excerpt` は、説明の初めの段落の字（飾りと link を外した字。160 字まで。越えたら `…`）。全文は、用語の頁で読む。
+- `terms[].length` は、説明の全文の字の数。`terms[].updatedAt` は、今の版になった時刻（UNIX のミリ秒）。地図が、区画の広さと色に使う。
 - `links` は、説明の中の link から拾った結び（[開発](development.md) の「用語の結び」）。`[指す用語, 指される用語]` で、どちらも `terms` の中の番号。
 - `stale` は、glossary-server を読み直せず、前の控えを返した時だけ入る。読めなかった訳で、`{"trouble": "<種類>", "status": <数か null>}`。`trouble` は `unreachable`（つながらない）・`slow`（時間の内に答えない）・`returned`（誤りを返した。`status` に HTTP の状態）・`unreadable`（答えを読めない）。
 - 控えが 1 度も読めていない時は 503 で、本文は上の訳だけ（`{"trouble": …, "status": …}`）。
@@ -88,7 +89,7 @@ server の binary に埋め込んだ file を返す。`/screen.js` と `/screen_
 |---|---|
 | `/app.css` | `text/css; charset=utf-8` |
 | `/favicon.svg` | `image/svg+xml` |
-| `/stars` | `text/html; charset=utf-8` |
+| `/stars`・`/map` | `text/html; charset=utf-8` |
 | `/boot.js`・`/screen.js` | `text/javascript; charset=utf-8` |
 | `/screen_bg.wasm` | `application/wasm` |
 

@@ -2,8 +2,12 @@
 //!
 //! 位置は canvas の CSS の px（左上が原点、下へ y が増える）。頂点の並びは [`FLOATS`]（`glow.vert` の location の順）。
 //!
+//! 地図（[`map`]）: 用語集 1 つを島（淡い面）、用語 1 つを区画（面）にする。区画の色は新しさ（古い青から、新しい橙へ）。
+//! 区画を選ぶと、その区画と、結ばれた用語の区画を明るくし、ほかを暗くする。
+//!
 //! 星図（[`stars`]）: 用語 1 つを丸い光（星）1 つ、結びを細い帯（線）1 本にする。色は用語集ごと。指される数の多い星ほど
 //! 大きく明るい。星を選ぶと、その星と、結ばれた星と線を明るくし、ほかを暗くする。絵は動かさない（変わった時だけ描く）。
+use crate::map::{Layout, Rect};
 use crate::stars::Chart;
 
 /// 頂点 1 つの数の数: 位置 2・四角の中の位置 2・色 4・形と明滅 2。
@@ -32,6 +36,8 @@ pub enum Shape {
     Bar,
     /// 丸い光: 真ん中ほど明るい。
     Orb,
+    /// 面: 四角を同じ濃さで塗る。
+    Tile,
 }
 
 /// 光る四角 1 つ（真ん中と、半分の幅・高さ）。
@@ -64,6 +70,7 @@ pub fn floats(quads: &[Quad]) -> Vec<f32> {
         let shape = match q.shape {
             Shape::Bar => 0.0,
             Shape::Orb => 1.0,
+            Shape::Tile => 2.0,
         };
         let (sin, cos) = q.turn.sin_cos();
         for (u, v) in CORNERS {
@@ -74,6 +81,71 @@ pub fn floats(quads: &[Quad]) -> Vec<f32> {
         }
     }
     out
+}
+
+/// 島の面の色。
+const ISLAND: Color = [0.35, 0.45, 0.62, 0.16];
+
+/// 区画の色の両端（いちばん古い・いちばん新しい）。style の file の凡例（`.legend`）と同じ色。
+pub const OLD: [f32; 3] = [0.20, 0.36, 0.66];
+pub const NEW: [f32; 3] = [1.0, 0.68, 0.26];
+
+/// 新しさ（0〜1）の色。
+pub fn fresh_color(fresh: f32, alpha: f32) -> Color {
+    let at = fresh.clamp(0.0, 1.0);
+    let mix = |n: usize| OLD[n] + (NEW[n] - OLD[n]) * at;
+    [mix(0), mix(1), mix(2), alpha]
+}
+
+/// 四角を塗る面。
+fn tile(rect: Rect, color: Color) -> Quad {
+    let (x, y) = rect.center();
+    Quad {
+        x,
+        y,
+        half_w: rect.w / 2.0,
+        half_h: rect.h / 2.0,
+        turn: 0.0,
+        color,
+        shape: Shape::Tile,
+        pulse: false,
+    }
+}
+
+/// 地図。`picked` は選んだ用語、`hover` は pointer の下の用語。`tied(a, b)` は、用語 a と b が結ばれているか。
+/// 島を先に、区画を後に並べる。
+pub fn map(
+    layout: &Layout,
+    picked: Option<usize>,
+    hover: Option<usize>,
+    tied: impl Fn(usize, usize) -> bool,
+) -> Vec<Quad> {
+    let mut quads = Vec::with_capacity(layout.islands.len() + layout.plots.len() + 1);
+    quads.extend(
+        layout
+            .islands
+            .iter()
+            .map(|island| tile(island.rect, ISLAND)),
+    );
+    for plot in &layout.plots {
+        let alpha = match picked {
+            None => 0.62,
+            Some(p) if p == plot.term => 0.95,
+            Some(p) if tied(p, plot.term) => 0.80,
+            Some(_) => 0.22,
+        };
+        let alpha = if hover == Some(plot.term) {
+            (alpha + 0.2_f32).min(1.0)
+        } else {
+            alpha
+        };
+        quads.push(tile(plot.rect, fresh_color(plot.fresh, alpha)));
+        // 選んだ区画に、白い面を重ねる。
+        if picked == Some(plot.term) {
+            quads.push(tile(plot.rect, [1.0, 1.0, 1.0, 0.28]));
+        }
+    }
+    quads
 }
 
 /// 選んだ星に重ねる光の色。
@@ -249,7 +321,65 @@ mod tests {
     }
 
     #[test]
+    fn 地図は_島を先に_区画を後に並べ_新しいほど橙に寄る() {
+        let mut sheet = sheet();
+        sheet.terms[0].updated_at = 1_000;
+        sheet.terms[2].updated_at = 2_000;
+        sheet.terms[1].updated_at = 2_000;
+        let layout = Layout::of(&sheet, 800.0, 600.0);
+        let quads = map(&layout, None, None, |_, _| false);
+        assert_eq!(quads.len(), 1 + 3);
+        assert!(
+            quads
+                .iter()
+                .all(|q| q.shape == Shape::Tile && q.turn == 0.0)
+        );
+        assert_eq!(quads[0].color, ISLAND);
+        // 面は、区画の四角と同じ所。
+        let plot = layout.plots[0].rect;
+        assert_eq!((quads[1].x, quads[1].y), plot.center());
+        assert_eq!(
+            (quads[1].half_w * 2.0, quads[1].half_h * 2.0),
+            (plot.w, plot.h)
+        );
+        // 古い甲は青、新しい乙と丙は橙。
+        assert_eq!(&quads[1].color[..3], &OLD);
+        assert_eq!(&quads[2].color[..3], &NEW);
+        assert_eq!(quads[2].color, quads[3].color);
+        assert_eq!(fresh_color(0.5, 1.0)[0], (OLD[0] + NEW[0]) / 2.0);
+    }
+
+    #[test]
+    fn 地図で選んだ区画と_結ばれた区画を明るくし_ほかを暗くする() {
+        // 甲 → 乙、丙 → 甲。乙を選ぶと、甲は結ばれていて、丙は結ばれていない。
+        let chart = Chart::of(&sheet());
+        let layout = Layout::of(&sheet(), 800.0, 600.0);
+        let plain = map(&layout, None, None, |a, b| chart.tied(a, b));
+        let quads = map(&layout, Some(1), None, |a, b| chart.tied(a, b));
+        assert_eq!(quads.len(), plain.len() + 1);
+        let (alpha, beta, halo, gamma) = (quads[1], quads[2], quads[3], quads[4]);
+        assert!(beta.color[3] > alpha.color[3] && alpha.color[3] > plain[1].color[3]);
+        assert!(gamma.color[3] < plain[3].color[3]);
+        assert_eq!(
+            (halo.x, halo.y, &halo.color[..3]),
+            (beta.x, beta.y, &[1.0, 1.0, 1.0][..])
+        );
+        // pointer の下の区画は、少し明るい。
+        let hover = map(&layout, None, Some(2), |_, _| false);
+        assert!(hover[3].color[3] > plain[3].color[3] && hover[1] == plain[1]);
+    }
+
+    #[test]
     fn 用語が無ければ_何も描かない() {
         assert!(stars(&Chart::of(&Sheet::default()), None, None, 800.0, 600.0).is_empty());
+        assert!(
+            map(
+                &Layout::of(&Sheet::default(), 800.0, 600.0),
+                None,
+                None,
+                |_, _| false
+            )
+            .is_empty()
+        );
     }
 }

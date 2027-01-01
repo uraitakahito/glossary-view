@@ -7,9 +7,10 @@
 //! - 絵を描く所（GPU の context）を失ったら訳を出し、戻ったら描き手を作り直して描き直す。
 //! - 選んだ用語は、URL の `#<用語集の名>.<用語の名>` が持つ。開いた時と `hashchange` で読み、星を押した時は URL を替える
 //!   （一覧の ◎ と、結ばれた用語の名は、同じ `#…` への link）。pointer の下の星は、名を出して少し大きく描く。
+//! - 見方（星図・地図）は path で決まる。見方を替えるのは、上の帯の tab（ふつうの link。頁を開き直す）。
 //! - 描き直す: HTML の字（`page.rs`）と、canvas の絵（`gl.rs`。窓の大きさが替わった時も）。絵は、変わった時だけ描く（動かし続けない）。
 //! - 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-lang`・`data-view`・`data-canvas`・`data-sheet`・
-//!   `data-glossaries`・`data-terms`・`data-links`・`data-selected`・`data-stars`・`data-lines`・`data-quads`。ブラウザの試験が読む）。
+//!   `data-glossaries`・`data-terms`・`data-links`・`data-selected`・`data-stars`・`data-lines`・`data-islands`・`data-plots`・`data-quads`。ブラウザの試験が読む）。
 //!
 //! 聞き手（Closure）は、page の続く間ずっと要るので、`forget` で持ち続ける。
 use std::cell::RefCell;
@@ -22,10 +23,11 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::{Event, HtmlCanvasElement, MouseEvent};
 
 use crate::gl::Painter;
-use crate::list::labels;
+use crate::list::{labels, map_labels};
+use crate::map::{self, Layout};
 use crate::page::Page;
-use crate::paint::{floats, stars};
-use crate::state::{Canvas, FETCH_TIMEOUT_MS, Failure, REFRESH_MS, Screen};
+use crate::paint::{self, floats, stars};
+use crate::state::{Canvas, FETCH_TIMEOUT_MS, Failure, REFRESH_MS, Screen, View};
 use crate::words::Lang;
 
 /// 画面とブラウザのつなぎ。
@@ -240,15 +242,14 @@ fn render(shared: &Shared) {
     paint(&mut shell);
 }
 
-/// pointer の下の星（出来事の場所は、canvas の中の CSS の px）。
+/// pointer の下の用語（星図なら星、地図なら区画。出来事の場所は、canvas の中の CSS の px）。
 fn star_at(shell: &Shell, event: &MouseEvent) -> Option<usize> {
     let (width, height) = shell.painter.as_ref()?.css_size();
-    shell.screen.chart()?.hit(
-        event.offset_x() as f32,
-        event.offset_y() as f32,
-        width,
-        height,
-    )
+    let (x, y) = (event.offset_x() as f32, event.offset_y() as f32);
+    match shell.screen.view {
+        View::Stars => shell.screen.chart()?.hit(x, y, width, height),
+        View::Map => Layout::of(shell.screen.sheet()?, width, height).hit(x, y),
+    }
 }
 
 /// canvas と星の名を描き直し、`data-` の欄を書く。
@@ -261,10 +262,17 @@ fn paint(shell: &mut Shell) {
     if let Some(painter) = &mut shell.painter {
         let (width, height) = painter.css_size();
         let quads = match (shell.screen.sheet(), shell.screen.chart()) {
-            (Some(sheet), Some(chart)) => {
-                names = labels(sheet, chart, picked, shell.hover, width, height);
-                stars(chart, picked, shell.hover, width, height)
-            }
+            (Some(sheet), Some(chart)) => match shell.screen.view {
+                View::Stars => {
+                    names = labels(sheet, chart, picked, shell.hover, width, height);
+                    stars(chart, picked, shell.hover, width, height)
+                }
+                View::Map => {
+                    let layout = Layout::of(sheet, width, height);
+                    names = map_labels(sheet, &layout, picked, shell.hover);
+                    paint::map(&layout, picked, shell.hover, |a, b| chart.tied(a, b))
+                }
+            },
             _ => Vec::new(),
         };
         let ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
@@ -311,6 +319,8 @@ fn write(shell: &Shell) {
         count(chart.map(|c| c.stars.len())),
         count(chart.map(|c| c.lines.len())),
     );
+    let lands = shell.screen.sheet().map(map::counts);
+    let (islands, plots) = (count(lands.map(|l| l.0)), count(lands.map(|l| l.1)));
     let data = body.dataset();
     for (name, value) in [
         ("lang", status.lang),
@@ -323,6 +333,8 @@ fn write(shell: &Shell) {
         ("selected", status.selected.as_str()),
         ("stars", stars.as_str()),
         ("lines", lines.as_str()),
+        ("islands", islands.as_str()),
+        ("plots", plots.as_str()),
         ("quads", quads.as_str()),
     ] {
         if let Err(error) = data.set(name, value) {

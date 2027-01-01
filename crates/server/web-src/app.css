@@ -328,9 +328,48 @@ body[data-canvas="lost"] #labels {
   font-weight: 700;
 }
 
-.on-stars {
+.label.plot,
+.label.isle {
+  box-sizing: border-box;
+  overflow: hidden;
+  background: none;
+  text-overflow: ellipsis;
+  text-shadow: 0 0 3px rgb(13 16 22 / 90%), 0 0 1px rgb(13 16 22);
+}
+
+/* 選んだ区画と、pointer の下の区画の名は、狭い区画からはみ出してもよい（下地を付けて読めるようにする）。 */
+.label.plot.on {
+  background: rgb(13 16 22 / 70%);
+}
+
+/* 島の名（用語集の名）は、島の頭の帯に、左をそろえて置く。 */
+.label.isle {
+  transform: none;
+  color: var(--mute);
+  font-weight: 700;
+}
+
+.on-stars,
+.on-map {
   margin-left: 12px;
   font-size: 13px;
+}
+
+/* 地図の色の見方（古い → 新しい。crates/screen/src/paint.rs の OLD・NEW と同じ色）。 */
+#list .legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--mute);
+  font-size: 12px;
+}
+
+#list .legend .ramp {
+  width: 96px;
+  height: 10px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #335ca8, #ffad42);
 }
 
 #list {

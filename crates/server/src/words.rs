@@ -55,6 +55,7 @@ pub struct Words {
     /// 上の帯の、絵の見方への link の並びの名と、星図の名。
     pub views: &'static str,
     pub view_stars: &'static str,
+    pub view_map: &'static str,
     pub search_hint: &'static str,
     /// 検索の結果の題（`{q}` に探した字）。
     pub results_for: &'static str,
@@ -73,6 +74,8 @@ pub struct Words {
     pub links_in: &'static str,
     /// 用語の頁から、星図でその用語を選んで開く link の字。
     pub on_stars: &'static str,
+    /// 用語の頁から、地図でその用語を選んで開く link の字。
+    pub on_map: &'static str,
     pub none: &'static str,
     pub not_found_title: &'static str,
     /// 用語が無い（`{name}` に用語の名）。
@@ -94,6 +97,7 @@ const JA: Words = Words {
     search: "探す",
     views: "見方",
     view_stars: "星図",
+    view_map: "地図",
     search_hint: "用語を探す",
     results_for: "「{q}」を含む用語",
     no_results: "当たる用語はありません。",
@@ -109,6 +113,7 @@ const JA: Words = Words {
     links_out: "この用語が指す用語",
     links_in: "この用語を指す用語",
     on_stars: "星図で見る",
+    on_map: "地図で見る",
     none: "ありません。",
     not_found_title: "頁がありません",
     not_imported: "用語「{name}」は、まだ取り込まれていません。",
@@ -128,6 +133,7 @@ const EN: Words = Words {
     search: "Search",
     views: "Views",
     view_stars: "Star map",
+    view_map: "Map",
     search_hint: "Search terms",
     results_for: "Terms containing “{q}”",
     no_results: "No terms match.",
@@ -143,6 +149,7 @@ const EN: Words = Words {
     links_out: "Terms this term refers to",
     links_in: "Terms that refer to this term",
     on_stars: "Show on the star map",
+    on_map: "Show on the map",
     none: "None.",
     not_found_title: "Page not found",
     not_imported: "The term “{name}” has not been imported yet.",

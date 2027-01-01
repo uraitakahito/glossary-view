@@ -1,4 +1,4 @@
-//! 頁と絵の画面が指す file を配るパス: style `/app.css`・tab の印 `/favicon.svg`・絵の画面の入口の HTML（`/stars`）・
+//! 頁と絵の画面が指す file を配るパス: style `/app.css`・tab の印 `/favicon.svg`・絵の画面の入口の HTML（`/stars`・`/map`。同じ HTML で、見方は画面が path から決める）・
 //! 起こす script `/boot.js`・`/screen.js`・`/screen_bg.wasm`。
 //!
 //! 配る file は、binary に埋め込む。HTML・CSS・起こす script・tab の印は `web-src/` の物。`screen.js`・`screen_bg.wasm` は、
@@ -26,7 +26,7 @@ pub(crate) struct Asset {
 }
 
 /// 配る file。
-pub(crate) const ASSETS: [Asset; 6] = [
+pub(crate) const ASSETS: [Asset; 7] = [
     Asset {
         path: "/app.css",
         content_type: "text/css; charset=utf-8",
@@ -41,6 +41,12 @@ pub(crate) const ASSETS: [Asset; 6] = [
     // 絵の画面の入口（星図）。字と絵は、下の script と wasm が置く。
     Asset {
         path: "/stars",
+        content_type: "text/html; charset=utf-8",
+        body: include_bytes!("../web-src/screen.html"),
+    },
+    // 絵の画面の入口（地図）。星図と同じ HTML。
+    Asset {
+        path: "/map",
         content_type: "text/html; charset=utf-8",
         body: include_bytes!("../web-src/screen.html"),
     },
@@ -63,7 +69,7 @@ pub(crate) const ASSETS: [Asset; 6] = [
 ];
 
 /// 配る file ごとの `ETag`（[`ASSETS`] と同じ並び。初めて要る時に 1 度だけ量る）。
-static ETAGS: LazyLock<[HeaderValue; 6]> = LazyLock::new(|| {
+static ETAGS: LazyLock<[HeaderValue; 7]> = LazyLock::new(|| {
     ASSETS.map(|asset| HeaderValue::from_str(&etag(asset.body)).expect("ETag は header に書ける字"))
 });
 

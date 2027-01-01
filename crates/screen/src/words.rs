@@ -38,6 +38,7 @@ pub const WORDS: &[(&str, &str, &str)] = &[
     ("views", "見方", "Views"),
     ("view-list", "一覧", "List"),
     ("view-stars", "星図", "Star map"),
+    ("view-map", "地図", "Map"),
     // 読み
     ("sheet-loading", "用語集を読んでいます…", "Loading…"),
     (
@@ -88,9 +89,14 @@ pub const WORDS: &[(&str, &str, &str)] = &[
     ),
     // 絵
     (
-        "canvas-label",
+        "canvas-label-stars",
         "星図。用語 1 つが星 1 つ、用語どうしの結びが線。同じ中身を、横の一覧で字で読める",
         "A star map: one star per term, one line per link between terms. The list beside it has the same content as text",
+    ),
+    (
+        "canvas-label-map",
+        "地図。用語集 1 つが島 1 つ、用語 1 つが区画 1 つ。区画の広さは説明の長さ、色は新しさ。同じ中身を、横の一覧で字で読める",
+        "A map: one island per glossary, one plot per term. Plot size follows the length of the description, colour its freshness. The list beside it has the same content as text",
     ),
     (
         "canvas-off",
@@ -106,7 +112,7 @@ pub const WORDS: &[(&str, &str, &str)] = &[
     ),
     // 選んだ用語
     (
-        "hint",
+        "hint-stars",
         "星か、一覧の ◎ を押すと、その用語と結ばれた用語が光ります。",
         "Click a star, or ◎ in the list, to light up the terms linked to it.",
     ),
@@ -124,6 +130,18 @@ pub const WORDS: &[(&str, &str, &str)] = &[
         "結ばれた用語はありません。",
         "No linked terms.",
     ),
+    (
+        "hint-map",
+        "区画か、一覧の ◎ を押すと、その用語と結ばれた用語の区画が明るくなります。",
+        "Click a plot, or ◎ in the list, to light up the plots of the terms linked to it.",
+    ),
+    (
+        "legend",
+        "区画の色: 今の版になった時刻が古いほど青、新しいほど橙",
+        "Plot colour: blue for older versions, orange for newer",
+    ),
+    ("legend-old", "古い", "Older"),
+    ("legend-new", "新しい", "Newer"),
     // 一覧
     (
         "no-glossaries",

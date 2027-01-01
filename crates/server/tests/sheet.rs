@@ -51,6 +51,9 @@ async fn 用語集と用語と結びを_絵に要る欄だけの_json_で返す(
             "glossary": 1,
             "displayName": json["terms"][0]["displayName"],
             "excerpt": "初めの 用語。乙 を見る。",
+            // 説明の全文の字の数と、今の版になった時刻（2026-12-26T00:00:00Z）。
+            "length": 49,
+            "updatedAt": 1798243200000_i64,
         })
     );
     assert_eq!(json["terms"][2]["fqn"], "second.beta");

@@ -85,6 +85,10 @@ fi
 test "$(grep -oiE '<script[^>]*>' "$tmp/stars.html")" = '<script type="module" src="/boot.js">' || ng "/stars の script が、決まった 1 つでない"
 grep -qF '<script type="module" src="/boot.js"></script>' "$tmp/stars.html" || ng "/stars に中身のある（inline の）script がある"
 grep -qF 'href="/licenses/glossary-view-web.third-party.txt"' "$tmp/stars.html" || ng "/stars が許しの文の一覧を指していない"
+# 地図の入口（/map）は、星図と同じ HTML と、同じ CSP。
+curl -fsS -D "$tmp/map-head.txt" -o "$tmp/map.html" "$url/map"
+cmp -s "$tmp/stars.html" "$tmp/map.html" || ng "/map の HTML が /stars と違う"
+grep -qixF "content-security-policy: $screen_csp" < <(tr -d '\r' <"$tmp/map-head.txt") || ng "/map の CSP が決まりと違う"
 curl -fsS -D "$tmp/boot-head.txt" -o /dev/null "$url/boot.js"
 grep -qi '^content-type: text/javascript' < <(tr -d '\r' <"$tmp/boot-head.txt") || ng "/boot.js の型が text/javascript でない"
 # 絵の画面の wasm: 型が application/wasm で、頭の 4 byte が wasm の印（\0asm）で、10 KB より大きい（代わりの物は 100 byte ほど）。
