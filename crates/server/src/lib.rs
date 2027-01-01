@@ -40,7 +40,7 @@ pub use crate::licenses::{DEFAULT_DIR as DEFAULT_LICENSES_DIR, HTML_CSP as LICEN
 /// 自分の CSP を付けない HTML の答えには、アクセス制御の層（`guard::stamp`）がこれを付ける。
 pub const CSP: &str = "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
-/// 絵の画面の入口（`/stars`）の応答に付ける Content-Security-Policy。頁の CSP に、同じ源の script と通信を足した物。
+/// 絵の画面の入口（`/stars`・`/map`）の応答に付ける Content-Security-Policy。頁の CSP に、同じ源の script と通信を足した物。
 /// 絵の画面は WebAssembly で配るので、`'wasm-unsafe-eval'` で wasm を組んで動かすことだけを許す。
 /// JavaScript の `eval`（`'unsafe-eval'`）と、inline の script・`<style>`・要素の `style` 属性は許さない。
 pub const SCREEN_CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";

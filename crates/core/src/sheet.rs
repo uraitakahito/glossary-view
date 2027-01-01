@@ -39,6 +39,12 @@ pub struct SheetTerm {
     pub display_name: String,
     /// 説明の初めの段落の字（飾りと link を外した字）。
     pub excerpt: String,
+    /// 説明の長さ（説明の全文の字の数。地図の区画の広さ）。
+    #[serde(default)]
+    pub length: u32,
+    /// 今の版になった時刻（UNIX のミリ秒。地図の区画の色）。
+    #[serde(default)]
+    pub updated_at: i64,
 }
 
 /// 読めなかった訳（控えも無い時は、これだけを 503 で返す）。
@@ -67,6 +73,8 @@ mod tests {
                 glossary: 0,
                 display_name: "見本の用語".to_owned(),
                 excerpt: "作り物。".to_owned(),
+                length: 12,
+                updated_at: 1_798_761_600_000,
             }],
             links: vec![[0, 0]],
             stale: Some(Refusal {
@@ -79,11 +87,18 @@ mod tests {
             json,
             serde_json::json!({
                 "glossaries": [{"name": "example", "displayName": "見本"}],
-                "terms": [{"fqn": "example.sample-term", "glossary": 0, "displayName": "見本の用語", "excerpt": "作り物。"}],
+                "terms": [{"fqn": "example.sample-term", "glossary": 0, "displayName": "見本の用語", "excerpt": "作り物。", "length": 12, "updatedAt": 1_798_761_600_000_i64}],
                 "links": [[0, 0]],
                 "stale": {"trouble": "returned", "status": 500},
             })
         );
         assert_eq!(serde_json::from_value::<Sheet>(json).unwrap(), sheet);
+        // 長さと時刻の無い答え（前の版の server）も読める。
+        let old = serde_json::json!({
+            "glossaries": [], "links": [], "stale": null,
+            "terms": [{"fqn": "example.sample-term", "glossary": 0, "displayName": "見本の用語", "excerpt": ""}],
+        });
+        let old: Sheet = serde_json::from_value(old).unwrap();
+        assert_eq!((old.terms[0].length, old.terms[0].updated_at), (0, 0));
     }
 }

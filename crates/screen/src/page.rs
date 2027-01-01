@@ -1,5 +1,5 @@
 //! canvas の横に置く HTML（wasm の時だけ）: 上の帯（名と版・一覧への link・見方の tab）・読みの字・絵を描けない時の訳・
-//! 横の一覧（頭に、選んだ用語の説明と結び）・星の横の名。
+//! 横の一覧（頭に、選んだ用語の説明と結び）・絵の上の名（星・区画・島の名）。
 //! 字は全て HTML の字（`textContent`。HTML として読ませない）なので、選べて、ブラウザの検索で引ける。
 //! 見た目は `app.css` に書き、ここは要素と class と `data-` の欄だけを置く（style の属性は書かない。星の名の場所だけは、
 //! CSSOM で置く。CSP が断るのは HTML の `style` 属性で、CSSOM は通る）。
@@ -73,7 +73,7 @@ impl Page {
             root.set_attribute("lang", lang.id())?;
         }
         self.canvas
-            .set_attribute("aria-label", t(lang, "canvas-label"))?;
+            .set_attribute("aria-label", t(lang, screen.view.label()))?;
         self.licenses.set_text_content(Some(t(lang, "licenses")));
         self.band(screen)?;
         match screen.note() {
@@ -90,9 +90,12 @@ impl Page {
             match picked.and_then(|n| detail(sheet, screen.chart()?, n)) {
                 Some(detail) => self.detail(&detail, screen)?,
                 None if !sheet.terms.is_empty() => {
-                    self.add(&self.list, "p", "hint", t(lang, "hint"))?;
+                    self.add(&self.list, "p", "hint", t(lang, screen.view.hint()))?;
                 }
                 None => {}
+            }
+            if screen.view == View::Map && !sheet.terms.is_empty() {
+                self.legend(screen)?;
             }
             let groups = groups(sheet, picked, lang);
             if groups.is_empty() {
@@ -120,9 +123,14 @@ impl Page {
         nav.set_attribute("aria-label", t(lang, "views"))?;
         let list = self.add(&nav, "a", "view", t(lang, "view-list"))?;
         list.set_attribute("href", LIST)?;
+        let hash = match screen.status().selected.as_str() {
+            "" => String::new(),
+            fqn => format!("#{fqn}"),
+        };
         for view in View::ALL {
             let tab = self.add(&nav, "a", "view", t(lang, view.word()))?;
-            tab.set_attribute("href", view.path())?;
+            // 選んだ用語は、見方を替えても持って行く。
+            tab.set_attribute("href", &format!("{}{hash}", view.path()))?;
             tab.set_attribute("data-view", view.id())?;
             if view == screen.view {
                 tab.set_attribute("aria-current", "page")?;
@@ -151,18 +159,34 @@ impl Page {
         self.no_canvas.remove_attribute("hidden")
     }
 
-    /// 星の横の名を置き直す（`labels` が空なら、消すだけ）。
+    /// 絵の上の名（星・区画・島の名）を置き直す（`labels` が空なら、消すだけ）。
     pub fn labels(&self, labels: &[Label]) -> Result<(), JsValue> {
         self.labels.set_text_content(None);
         for label in labels {
-            let class = if label.picked { "label on" } else { "label" };
+            let on = if label.picked { " on" } else { "" };
+            let class = format!("{}{on}", label.kind.class());
             let element: HtmlElement = self
-                .add(&self.labels, "span", class, &label.name)?
+                .add(&self.labels, "span", &class, &label.name)?
                 .dyn_into()?;
             let style = element.style();
+            if let Some(width) = label.width {
+                style.set_property("max-width", &format!("{width:.1}px"))?;
+            }
             style.set_property("left", &format!("{:.1}px", label.x))?;
             style.set_property("top", &format!("{:.1}px", label.y + label.gap))?;
         }
+        Ok(())
+    }
+
+    /// 地図の色の見方（古い → 新しい）。
+    fn legend(&self, screen: &Screen) -> Result<(), JsValue> {
+        let lang = screen.lang;
+        let legend = self.add(&self.list, "p", "legend", "")?;
+        self.add(&legend, "span", "", t(lang, "legend-old"))?;
+        let ramp = self.add(&legend, "span", "ramp", "")?;
+        ramp.set_attribute("role", "img")?;
+        ramp.set_attribute("aria-label", t(lang, "legend"))?;
+        self.add(&legend, "span", "", t(lang, "legend-new"))?;
         Ok(())
     }
 

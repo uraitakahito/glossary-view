@@ -54,6 +54,8 @@ pub fn build(catalog: &Catalog, stale: Option<Refusal>) -> Sheet {
                 .map_or(0, index),
             display_name: term.display_name.clone(),
             excerpt: excerpt(&term.description, EXCERPT),
+            length: u32::try_from(term.description.chars().count()).unwrap_or(u32::MAX),
+            updated_at: term.updated_at,
         })
         .collect();
     let links = catalog

@@ -233,6 +233,8 @@ mod tests {
                     glossary: n % glossaries,
                     display_name: format!("見本の用語 {n}"),
                     excerpt: String::new(),
+                    length: 0,
+                    updated_at: 0,
                 })
                 .collect(),
             links: (0..terms)

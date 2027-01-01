@@ -17,22 +17,26 @@ pub enum View {
     /// 星図。
     #[default]
     Stars,
+    /// 地図。
+    Map,
 }
 
 impl View {
     /// tab に並ぶ順。
-    pub const ALL: [Self; 1] = [Self::Stars];
+    pub const ALL: [Self; 2] = [Self::Stars, Self::Map];
 
     /// id（`data-view` に書く）。
     pub fn id(self) -> &'static str {
         match self {
             Self::Stars => "stars",
+            Self::Map => "map",
         }
     }
 
     pub fn path(self) -> &'static str {
         match self {
             Self::Stars => "/stars",
+            Self::Map => "/map",
         }
     }
 
@@ -40,6 +44,23 @@ impl View {
     pub fn word(self) -> &'static str {
         match self {
             Self::Stars => "view-stars",
+            Self::Map => "view-map",
+        }
+    }
+
+    /// 絵の読み上げの字の鍵。
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Stars => "canvas-label-stars",
+            Self::Map => "canvas-label-map",
+        }
+    }
+
+    /// 選び方の案内の字の鍵。
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::Stars => "hint-stars",
+            Self::Map => "hint-map",
         }
     }
 
@@ -283,6 +304,8 @@ pub(crate) mod tests {
             glossary: 1,
             display_name: display.to_owned(),
             excerpt: format!("{display}の説明。"),
+            length: 200,
+            updated_at: 1_798_243_200_000,
         };
         Sheet {
             glossaries: vec![
@@ -313,6 +336,7 @@ pub(crate) mod tests {
     fn 見方は_path_で決まる() {
         assert_eq!(View::from_path("/stars"), View::Stars);
         assert_eq!(View::from_path("/stars/"), View::Stars);
+        assert_eq!(View::from_path("/map"), View::Map);
         assert_eq!(View::from_path("/else"), View::Stars);
         for view in View::ALL {
             assert_eq!(View::from_path(view.path()), view);

@@ -1,7 +1,7 @@
 // 画面を、本物の glossary-view-server を相手に、作り物の上流（stub.mjs。用語集 3 つ・用語 8 つ・結び 7 本）を読ませて、
 // 本物のブラウザで開く。
 // - 一覧と用語の頁は、server が組んだ HTML。script は持たない。
-// - 絵の画面（/stars）の字は HTML なので、一覧の行は DOM の要素として引ける。絵は canvas（WebGL2）なので、画面が
+// - 絵の画面（/stars・/map）の字は HTML なので、一覧の行は DOM の要素として引ける。絵は canvas（WebGL2）なので、画面が
 //   `document.body` に書く `data-` の欄（crates/screen/src/web.rs の write）を見る。
 import { expect, test } from '@playwright/test';
 import { body, collectProblems, openReady } from './helpers';
@@ -20,6 +20,7 @@ test('一覧の頁は script 無しで出て、用語の頁と、説明の中の
   await expect(page.locator('h1')).toHaveText('やかん');
   // 用語の頁から、星図でその用語を選んで開ける。
   await expect(page.locator('a.on-stars')).toHaveAttribute('href', '/stars#example-kitchen.kettle');
+  await expect(page.locator('a.on-map')).toHaveAttribute('href', '/map#example-kitchen.kettle');
   // 説明の中の link は、同じ画面の用語の頁へ移る。
   await page.locator('main a[href="/glossary/example-kitchen.stove"]').first().click();
   await expect(page.locator('h1')).toHaveText('こんろ');
@@ -60,7 +61,7 @@ test('星図は /api/catalog を読み、WebGL2 で星と線を描き、横の�
   await expect(page.locator('#no-canvas')).toBeHidden();
   await expect(page.locator('#note')).toBeHidden();
   // 上の帯: 一覧への link と、見方の tab。
-  await expect(page.locator('#band nav.views a')).toHaveText(['一覧', '星図']);
+  await expect(page.locator('#band nav.views a')).toHaveText(['一覧', '星図', '地図']);
   await expect(page.locator('#band a[data-view="stars"]')).toHaveAttribute('aria-current', 'page');
   // 一覧の節（用語集の名の順）と、数。
   expect(await page.locator('#list section').evaluateAll((all) => all.map((s) => (s as HTMLElement).dataset.group))).toEqual([
@@ -151,13 +152,76 @@ test('用語を選ぶと、結ばれた星と線が光り、横に説明と結�
   expect(problems).toEqual([]);
 });
 
+test('地図は、用語集を島、用語を区画に描き、選んだ用語を星図へ持って行ける', async ({ page }) => {
+  const problems = collectProblems(page);
+  // 一覧の頁の上の帯から、地図へ。
+  await page.goto('/');
+  await page.locator('header nav.views a[href="/map"]').click();
+  await expect(body(page)).toHaveAttribute('data-state', 'ready');
+  await expect(body(page)).toHaveAttribute('data-view', 'map');
+  await expect(body(page)).toHaveAttribute('data-canvas', 'on');
+  await expect(body(page)).toHaveAttribute('data-sheet', 'ready');
+  // 絵: 用語の在る用語集 1 つが島 1 つ、用語 1 つが区画 1 つ。
+  await expect(body(page)).toHaveAttribute('data-islands', '2');
+  await expect(body(page)).toHaveAttribute('data-plots', '8');
+  await expect(body(page)).toHaveAttribute('data-quads', '10');
+  await expect(page.locator('#band a[data-view="map"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('canvas#screen')).toHaveAttribute('aria-label', /^地図。/);
+  // 名: 島の名（用語集の名の順）と、区画の名（用語の名の順）。
+  await expect(page.locator('#labels .label.isle')).toHaveText(['見本の庭', '見本の台所']);
+  await expect(page.locator('#labels .label.plot')).toHaveText(['畝', '垣根', 'じょうろ', '香草', 'やかん', 'おたま', 'なべ', 'こんろ']);
+  await expect(page.locator('#list .hint')).toContainText('区画か、一覧の ◎ を押すと');
+  await expect(page.locator('#list .legend')).toHaveText('古い新しい');
+  await expect(page.locator('#list .row')).toHaveCount(8);
+  // 区画は、自分の島の内に在る（名の真ん中で見る）。
+  const middle = async (selector: string, name: string) => {
+    const box = (await page.locator(selector, { hasText: name }).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
+  };
+  const [garden, kitchen, kettle, fence] = [
+    await middle('#labels .label.isle', '見本の庭'), await middle('#labels .label.isle', '見本の台所'),
+    await middle('#labels .label.plot', 'やかん'), await middle('#labels .label.plot', '垣根'),
+  ];
+  // 島は、名の順に左上から並ぶ（庭が先）。
+  expect(garden.box.x < kitchen.box.x || garden.box.y < kitchen.box.y).toBe(true);
+  // 区画を押して選ぶ。
+  await page.mouse.click(kettle.x, kettle.y);
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-kitchen.kettle');
+  await expect(page).toHaveURL(/\/map#example-kitchen\.kettle$/);
+  await expect(body(page)).toHaveAttribute('data-quads', '11');
+  await expect(page.locator('#list .detail h2')).toHaveText('やかん');
+  await expect(page.locator('#list .detail .pointed-by a')).toHaveText(['じょうろ', 'こんろ']);
+  await expect(page.locator('#labels .label.plot.on')).toHaveText(['やかん']);
+  // pointer を区画に載せると、押せる印になる。
+  await page.mouse.move(fence.x, fence.y);
+  await expect(page.locator('canvas#screen')).toHaveClass('point');
+  // 島の名の帯と、海を押すと、選ぶのをやめる。
+  await page.mouse.click(kitchen.x, kitchen.y);
+  await expect(body(page)).toHaveAttribute('data-selected', '');
+  await expect(body(page)).toHaveAttribute('data-quads', '10');
+  // 一覧の ◎ で選び、tab で星図へ移ると、選んだ用語を持って行く。
+  await page.locator(`${group('example-garden')} .row`).nth(1).locator('a.pick').click();
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-garden.fence');
+  await expect(page.locator('#band a[data-view="stars"]')).toHaveAttribute('href', '/stars#example-garden.fence');
+  await page.locator('#band a[data-view="stars"]').click();
+  await expect(body(page)).toHaveAttribute('data-state', 'ready');
+  await expect(body(page)).toHaveAttribute('data-view', 'stars');
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-garden.fence');
+  await expect(page.locator('#list .legend')).toHaveCount(0);
+  // 選んだ URL で地図を開く。
+  await openReady(page, '/map#example-kitchen.stove');
+  await expect(body(page)).toHaveAttribute('data-selected', 'example-kitchen.stove');
+  await expect(page.locator('#labels .label.plot.on')).toHaveText(['こんろ']);
+  expect(problems).toEqual([]);
+});
+
 test('英語のブラウザでは、字が英語になる', async ({ browser }) => {
   const context = await browser.newContext({ locale: 'en-US' });
   const page = await context.newPage();
   const problems = collectProblems(page);
   await openReady(page, '/stars');
   await expect(body(page)).toHaveAttribute('data-lang', 'en');
-  await expect(page.locator('#band nav.views a')).toHaveText(['List', 'Star map']);
+  await expect(page.locator('#band nav.views a')).toHaveText(['List', 'Star map', 'Map']);
   await expect(page.locator('#licenses')).toHaveText('Third-party licenses');
   await expect(page.locator('#list .hint')).toContainText('Click a star');
   expect(problems).toEqual([]);
