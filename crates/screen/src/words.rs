@@ -150,8 +150,8 @@ pub const WORDS: &[(&str, &str, &str)] = &[
     ("legend-new", "新しい", "Newer"),
     (
         "hint-flow",
-        "点か、一覧の ◎ を押すと、その用語の版の上がりが明るくなります。横は時間（UTC）です。",
-        "Click a dot, or ◎ in the list, to light up the versions of that term. Time (UTC) runs left to right.",
+        "点か、一覧の ◎ を押すと、その用語の版の上がりが明るくなります。横は時間（UTC）の順で、同じ時刻の点は右へずらして並べ、下に線を引いてあります。",
+        "Click a dot, or ◎ in the list, to light up the versions of that term. Time (UTC) runs left to right; dots at the same time are fanned out to the right, with a line under them.",
     ),
     (
         "legend-flow",

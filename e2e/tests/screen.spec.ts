@@ -228,19 +228,17 @@ test('流れは /api/flow を読み、版の上がりを点、承認待ちの提
   await expect(body(page)).toHaveAttribute('data-canvas', 'on');
   await expect(body(page)).toHaveAttribute('data-sheet', 'ready');
   // 絵: 用語の在る用語集 1 つが帯 1 本、版 1 つが点 1 つ、承認待ちの提案 1 つが光 1 つ（四角は 2 つずつ）。
-  // 四角: 帯 2・用語の行の線 2（点が 2 つ在る「垣根」と「やかん」）・版 9・提案 2 × 2。
+  // 四角: 帯 2・用語の行の線 2（点が 2 つ在る「垣根」と「やかん」）・版 9・提案 2 × 2・同じ時刻の線 1（同じ時刻の版が 7 つ）。
   await expect(body(page)).toHaveAttribute('data-lanes', '2');
   await expect(body(page)).toHaveAttribute('data-steps', '9');
   await expect(body(page)).toHaveAttribute('data-pending', '2');
-  await expect(body(page)).toHaveAttribute('data-quads', '17');
+  await expect(body(page)).toHaveAttribute('data-quads', '18');
   await expect(page.locator('#band a[data-view="flow"]')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('canvas#screen')).toHaveAttribute('aria-label', /^流れ。/);
-  // 字: 帯の名（用語集の名の順）と、時刻の目盛り（いちばん古い版から、いちばん新しい提案まで）。
+  // 字: 帯の名（用語集の名の順）と、時刻の目盛り（時刻ごとに 1 つ。右の端に近い 2027-01-02 は、字が重なるので間引く）。
   await expect(page.locator('#labels .label.isle')).toHaveText(['見本の庭', '見本の台所']);
   const ticks = page.locator('#labels .label.tick');
-  await expect(ticks).toHaveCount(5);
-  await expect(ticks.first()).toHaveText('2026-12-20');
-  await expect(ticks.last()).toHaveText('2027-01-03');
+  await expect(ticks).toHaveText(['2026-12-20', '2026-12-26', '2026-12-30', '2027-01-03']);
   // 横の一覧の頭: 案内・点の見方と数・承認待ちの提案（出した順。今の用語に無い用語への提案は、選ぶ link を持たない）。
   await expect(page.locator('#list .hint')).toContainText('点か、一覧の ◎ を押すと');
   await expect(page.locator('#list .legend .step')).toHaveText('版 9');

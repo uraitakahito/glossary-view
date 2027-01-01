@@ -324,7 +324,7 @@ pub fn flow_labels(
         })
     });
     let ticks = plan.ticks.iter().map(|tick| Label {
-        name: stamp(tick.at, plan.fine),
+        name: stamp(tick.at, plan.grain),
         kind: LabelKind::Tick,
         x: tick.x,
         y: plan.axis,
@@ -589,14 +589,15 @@ mod tests {
                 .collect()
         };
         let plain = names(None, None);
-        assert_eq!(plain.len(), 1 + 5);
+        // 帯の名 1 つと、目盛り 4 つ（時刻ごとに 1 つ）。
+        assert_eq!(plain.len(), 1 + 4);
         assert_eq!(plain[0], ("見本".to_owned(), LabelKind::Isle, false));
         assert_eq!(plain[1], ("2026-12-20".to_owned(), LabelKind::Tick, false));
-        assert_eq!(plain[5].0, "2026-12-30");
+        assert_eq!(plain[4].0, "2026-12-30");
         // 用語 2 を選ぶ: 版 1 つと、承認待ちの提案 1 つ。
         let picked = names(Some(2), None);
         assert_eq!(
-            picked[6..],
+            picked[5..],
             [
                 ("0.1".to_owned(), LabelKind::Star, true),
                 ("承認待ち".to_owned(), LabelKind::Star, true),
@@ -604,10 +605,10 @@ mod tests {
         );
         // pointer の下の用語の名（選んだ用語には重ねない）。
         assert_eq!(
-            names(None, Some(0))[6],
+            names(None, Some(0))[5],
             ("見本の甲".to_owned(), LabelKind::Star, false)
         );
-        assert_eq!(names(Some(0), Some(0)).len(), 6 + 2);
+        assert_eq!(names(Some(0), Some(0)).len(), 5 + 2);
     }
 
     #[test]
